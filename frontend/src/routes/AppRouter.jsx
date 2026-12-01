@@ -4,6 +4,7 @@ import PublicLayout from '../layouts/PublicLayout';
 import AdminUsersPage from '../pages/admin/AdminUsersPage';
 import CampaignsPage from '../pages/campaign-manager/CampaignsPage';
 import MarketingTeamPage from '../pages/marketing-manager/MarketingTeamPage';
+import CampaignResponsePage from '../pages/public/CampaignResponsePage';
 import HomePage from '../pages/public/HomePage';
 import LoginPage from '../pages/public/LoginPage';
 import NotFoundPage from '../pages/public/NotFoundPage';
@@ -18,6 +19,7 @@ export default function AppRouter() {
       <Route element={<PublicLayout />}>
         <Route path="/" element={<HomePage />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/c/:campaignCode" element={<CampaignResponsePage />} />
       </Route>
 
       <Route element={<ProtectedRoute />}>
