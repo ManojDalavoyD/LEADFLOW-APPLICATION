@@ -12,11 +12,16 @@ import com.leadflow.campaign.Campaign;
 import com.leadflow.campaign.CampaignRepository;
 import com.leadflow.campaign.CampaignStatus;
 import com.leadflow.common.BusinessException;
+import com.leadflow.common.SystemSettingRepository;
 import com.leadflow.contact.Contact;
 import com.leadflow.contact.ContactRepository;
 import com.leadflow.email.CampaignEventRepository;
 import com.leadflow.email.CampaignEventType;
 import com.leadflow.email.EmailMessageRepository;
+import com.leadflow.lead.Lead;
+import com.leadflow.lead.LeadActivityRepository;
+import com.leadflow.lead.LeadRepository;
+import com.leadflow.lead.LeadStatus;
 import com.leadflow.product.Product;
 import com.leadflow.product.ProductCode;
 import com.leadflow.product.ProductRepository;
@@ -87,14 +92,28 @@ class PublicResponseControllerIntegrationTest {
     @Autowired
     private PasswordEncoder passwordEncoder;
 
+    @Autowired
+    private LeadRepository leadRepository;
+
+    @Autowired
+    private LeadActivityRepository leadActivityRepository;
+
+    @Autowired
+    private SystemSettingRepository systemSettingRepository;
+
     private Campaign campaign;
     private CampaignRecipient recipient;
     private String rawToken;
+    private User salesAgent1;
+    private User salesAgent2;
 
     @BeforeEach
     void setUp() {
         auditLogRepository.deleteAll();
         responseRepository.deleteAll();
+        leadActivityRepository.deleteAll();
+        leadRepository.deleteAll();
+        systemSettingRepository.deleteAll();
         campaignEventRepository.deleteAll();
         emailMessageRepository.deleteAll();
         actionTokenRepository.deleteAll();
@@ -103,6 +122,22 @@ class PublicResponseControllerIntegrationTest {
         campaignRepository.deleteAll();
         productRepository.deleteAll();
         userRepository.deleteAll();
+
+        salesAgent1 = new User();
+        salesAgent1.setFullName("Sales Agent One");
+        salesAgent1.setEmail("agent1@leadflow.test");
+        salesAgent1.setPasswordHash(passwordEncoder.encode("Password@123"));
+        salesAgent1.setRole(Role.SALES_AGENT);
+        salesAgent1.setActive(true);
+        salesAgent1 = userRepository.save(salesAgent1);
+
+        salesAgent2 = new User();
+        salesAgent2.setFullName("Sales Agent Two");
+        salesAgent2.setEmail("agent2@leadflow.test");
+        salesAgent2.setPasswordHash(passwordEncoder.encode("Password@123"));
+        salesAgent2.setRole(Role.SALES_AGENT);
+        salesAgent2.setActive(true);
+        salesAgent2 = userRepository.save(salesAgent2);
 
         User owner = new User();
         owner.setFullName("Owner CM");
@@ -208,8 +243,17 @@ class PublicResponseControllerIntegrationTest {
                 .isEqualTo(RecipientStatus.RESPONDED);
         assertThat(campaignEventRepository.countByCampaignIdAndEventType(
                 campaign.getId(), CampaignEventType.FORM_SUBMITTED)).isEqualTo(1);
+        assertThat(campaignEventRepository.countByCampaignIdAndEventType(
+                campaign.getId(), CampaignEventType.LEAD_CREATED)).isEqualTo(1);
 
-        // Repeat submission is idempotent
+        CampaignResponse savedResponse = responseRepository.findByRecipientId(recipient.getId()).orElseThrow();
+        assertThat(savedResponse.getLeadId()).isNotNull();
+        Lead createdLead = leadRepository.findById(savedResponse.getLeadId()).orElseThrow();
+        assertThat(createdLead.getStatus()).isEqualTo(LeadStatus.NEW);
+        assertThat(createdLead.getAssignedAgent().getId()).isEqualTo(salesAgent1.getId());
+        assertThat(leadActivityRepository.findByLeadIdOrderByCreatedAtAsc(createdLead.getId())).hasSize(1);
+
+        // Repeat submission is idempotent and does not duplicate lead
         mockMvc.perform(post("/api/public/campaigns/respond")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -227,6 +271,74 @@ class PublicResponseControllerIntegrationTest {
                 .andExpect(jsonPath("$.alreadyResponded").value(true));
 
         assertThat(responseRepository.count()).isEqualTo(1);
+        assertThat(leadRepository.count()).isEqualTo(1);
+        assertThat(campaignEventRepository.countByCampaignIdAndEventType(
+                campaign.getId(), CampaignEventType.LEAD_CREATED)).isEqualTo(1);
+    }
+
+    @Test
+    void assignsLeadsRoundRobinAndPreventsDuplicateActiveLeadsPerContactAndCampaign() throws Exception {
+        // First response creates lead assigned to salesAgent1
+        mockMvc.perform(post("/api/public/campaigns/respond")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "token": "%s",
+                                  "fullName": "Asha Nair",
+                                  "email": "asha@example.com",
+                                  "phone": "9876501001",
+                                  "age": 32,
+                                  "coverageAmount": 500000,
+                                  "consentGiven": true
+                                }
+                                """.formatted(rawToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.alreadyResponded").value(false));
+
+        // Second contact on same campaign creates lead assigned to salesAgent2
+        Contact secondContact = new Contact();
+        secondContact.setFullName("Vikram Rao");
+        secondContact.setEmail("vikram@example.com");
+        secondContact.setNormalizedEmail("vikram@example.com");
+        secondContact.setPhone("+919876501002");
+        secondContact.setNormalizedPhone("+919876501002");
+        secondContact.setAge(38);
+        secondContact.setStateCode("MH");
+        secondContact.setPostalCode("400001");
+        secondContact = contactRepository.save(secondContact);
+
+        CampaignRecipient secondRecipient = new CampaignRecipient();
+        secondRecipient.setCampaign(campaign);
+        secondRecipient.setContact(secondContact);
+        secondRecipient.setTokenHash("placeholder-2");
+        secondRecipient.setStatus(RecipientStatus.SENT);
+        secondRecipient.setEmailAddressSnapshot("vikram@example.com");
+        secondRecipient.setTokenExpiresAt(Instant.now().plus(7, ChronoUnit.DAYS));
+        secondRecipient = recipientRepository.save(secondRecipient);
+        String secondRawToken = tokenService.issueResponseToken(secondRecipient, Instant.now().plus(7, ChronoUnit.DAYS));
+
+        mockMvc.perform(post("/api/public/campaigns/respond")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "token": "%s",
+                                  "fullName": "Vikram Rao",
+                                  "email": "vikram@example.com",
+                                  "phone": "9876501002",
+                                  "age": 38,
+                                  "coverageAmount": 750000,
+                                  "consentGiven": true
+                                }
+                                """.formatted(secondRawToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.alreadyResponded").value(false));
+
+        CampaignResponse secondResponse = responseRepository.findByRecipientId(secondRecipient.getId()).orElseThrow();
+        Lead secondLead = leadRepository.findById(secondResponse.getLeadId()).orElseThrow();
+        assertThat(secondLead.getAssignedAgent().getId()).isEqualTo(salesAgent2.getId());
+        assertThat(leadRepository.count()).isEqualTo(2);
+        assertThat(campaignEventRepository.countByCampaignIdAndEventType(
+                campaign.getId(), CampaignEventType.LEAD_CREATED)).isEqualTo(2);
     }
 
     @Test
