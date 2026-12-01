@@ -28,6 +28,7 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -122,17 +123,24 @@ public class ContactImportService {
                 .orElseThrow(() -> new ResourceNotFoundException("Uploader account not found"));
 
         CsvRowValidator.ValidationResult validation = csvRowValidator.validate(bytes);
-        List<Map<String, Object>> errorEntries = validation.errors().stream()
-                .map(err -> {
-                    Map<String, Object> m = new LinkedHashMap<>();
-                    m.put("rowNumber", err.rowNumber());
-                    m.put("status", "REJECTED");
-                    m.put("errorCode", err.errorCode());
-                    m.put("reason", err.reason());
-                    m.put("email", err.email());
-                    return m;
-                })
-                .toList();
+        List<Map<String, Object>> allRows = new ArrayList<>();
+        List<Map<String, Object>> errorEntries = new ArrayList<>();
+        for (CsvRowValidator.RowError err : validation.errors()) {
+            Map<String, Object> entry = reportRow(
+                    err.rowNumber(),
+                    err.fullName(),
+                    err.email(),
+                    err.phone(),
+                    err.age(),
+                    err.state(),
+                    err.postalCode(),
+                    "REJECTED",
+                    err.errorCode(),
+                    err.reason()
+            );
+            errorEntries.add(entry);
+            allRows.add(entry);
+        }
 
         Set<String> seenEmailsInFile = new HashSet<>();
         Set<String> seenPhonesInFile = new HashSet<>();
@@ -141,13 +149,20 @@ public class ContactImportService {
 
         for (CsvRowValidator.ValidatedRow row : validation.validRows()) {
             if (!seenEmailsInFile.add(row.normalizedEmail()) || !seenPhonesInFile.add(row.normalizedPhone())) {
-                duplicateEntries.add(duplicateEntry(
+                Map<String, Object> dup = reportRow(
                         row.rowNumber(),
+                        row.fullName(),
+                        row.email(),
+                        row.phone(),
+                        row.rawAge(),
+                        row.rawState(),
+                        row.rawPostalCode(),
+                        "DUPLICATE",
                         "DUPLICATE_IN_FILE",
-                        "Duplicate normalized email or phone within uploaded CSV",
-                        row.normalizedEmail(),
-                        row.normalizedPhone()
-                ));
+                        "Duplicate normalized email or phone within uploaded CSV"
+                );
+                duplicateEntries.add(dup);
+                allRows.add(dup);
                 continue;
             }
 
@@ -156,13 +171,20 @@ public class ContactImportService {
                     row.normalizedPhone()
             );
             if (existingContact.isPresent()) {
-                duplicateEntries.add(duplicateEntry(
+                Map<String, Object> dup = reportRow(
                         row.rowNumber(),
+                        row.fullName(),
+                        row.email(),
+                        row.phone(),
+                        row.rawAge(),
+                        row.rawState(),
+                        row.rawPostalCode(),
+                        "DUPLICATE",
                         "DUPLICATE_IN_DATABASE",
-                        "Existing contact found with matching email or phone",
-                        row.normalizedEmail(),
-                        row.normalizedPhone()
-                ));
+                        "Existing contact found with matching email or phone"
+                );
+                duplicateEntries.add(dup);
+                allRows.add(dup);
                 continue;
             }
 
@@ -187,14 +209,29 @@ public class ContactImportService {
                 recipient.setTokenExpiresAt(campaign.getEndDate().plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant());
                 campaignRecipientRepository.save(recipient);
             }
+            allRows.add(reportRow(
+                    row.rowNumber(),
+                    row.fullName(),
+                    row.email(),
+                    row.phone(),
+                    row.rawAge(),
+                    row.rawState(),
+                    row.rawPostalCode(),
+                    "ACCEPTED",
+                    "",
+                    "Accepted and linked to campaign"
+            ));
             acceptedCount++;
         }
+
+        allRows.sort(Comparator.comparingInt(r -> ((Number) r.get("rowNumber")).intValue()));
 
         Map<String, Object> report = new LinkedHashMap<>();
         report.put("headers", headers);
         report.put("acceptedCount", acceptedCount);
         report.put("rejectedCount", errorEntries.size());
         report.put("duplicateCount", duplicateEntries.size());
+        report.put("rows", allRows);
         report.put("errors", errorEntries);
         report.put("duplicates", duplicateEntries);
 
@@ -244,6 +281,63 @@ public class ContactImportService {
         );
         Page<CampaignRecipient> recipients = campaignRecipientRepository.findByCampaignId(campaignId, pageable);
         return PageResponse.from(recipients.map(CampaignContactDto::from));
+    }
+
+    @Transactional(readOnly = true)
+    public List<ContactImportDto> listCampaignImports(LeadFlowUserDetails actor, Long campaignId) {
+        Campaign campaign = campaignRepository.findById(campaignId)
+                .orElseThrow(() -> new ResourceNotFoundException("Campaign not found"));
+        ownershipService.requireCampaignViewAccess(actor, campaign.getCreatedBy().getId());
+
+        return contactImportRepository.findByCampaignIdOrderByCreatedAtDesc(campaignId)
+                .stream()
+                .map(ContactImportDto::from)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public ContactImportDto getImportReport(LeadFlowUserDetails actor, Long importId) {
+        ContactImport contactImport = findImportWithViewAccess(actor, importId);
+        return ContactImportDto.from(contactImport);
+    }
+
+    @Transactional(readOnly = true)
+    @SuppressWarnings("unchecked")
+    public byte[] downloadImportReportCsv(LeadFlowUserDetails actor, Long importId, boolean rejectedAndDuplicatesOnly) {
+        ContactImport contactImport = findImportWithViewAccess(actor, importId);
+        Object rawRows = contactImport.getValidationReport().get("rows");
+        List<Map<String, Object>> rows = rawRows instanceof List<?> list
+                ? (List<Map<String, Object>>) list
+                : List.of();
+
+        StringBuilder csv = new StringBuilder();
+        csv.append("row_number,full_name,email,phone,age,state,postal_code,status,error_code,reason\n");
+
+        for (Map<String, Object> row : rows) {
+            String status = stringValue(row.get("status"));
+            if (rejectedAndDuplicatesOnly && "ACCEPTED".equals(status)) {
+                continue;
+            }
+            csv.append(escapeCsvCell(stringValue(row.get("rowNumber")))).append(',')
+                    .append(escapeCsvCell(stringValue(row.get("fullName")))).append(',')
+                    .append(escapeCsvCell(stringValue(row.get("email")))).append(',')
+                    .append(escapeCsvCell(stringValue(row.get("phone")))).append(',')
+                    .append(escapeCsvCell(stringValue(row.get("age")))).append(',')
+                    .append(escapeCsvCell(stringValue(row.get("state")))).append(',')
+                    .append(escapeCsvCell(stringValue(row.get("postalCode")))).append(',')
+                    .append(escapeCsvCell(status)).append(',')
+                    .append(escapeCsvCell(stringValue(row.get("errorCode")))).append(',')
+                    .append(escapeCsvCell(stringValue(row.get("reason")))).append('\n');
+        }
+
+        return csv.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    private ContactImport findImportWithViewAccess(LeadFlowUserDetails actor, Long importId) {
+        ContactImport contactImport = contactImportRepository.findById(importId)
+                .orElseThrow(() -> new ResourceNotFoundException("Contact import not found"));
+        ownershipService.requireCampaignViewAccess(actor, contactImport.getCampaign().getCreatedBy().getId());
+        return contactImport;
     }
 
     private void validateFileMetadata(MultipartFile file) {
@@ -345,21 +439,49 @@ public class ContactImportService {
         return fields;
     }
 
-    private Map<String, Object> duplicateEntry(
+    private Map<String, Object> reportRow(
             int rowNumber,
-            String errorCode,
-            String reason,
+            String fullName,
             String email,
-            String phone
+            String phone,
+            String age,
+            String state,
+            String postalCode,
+            String status,
+            String errorCode,
+            String reason
     ) {
         Map<String, Object> entry = new LinkedHashMap<>();
         entry.put("rowNumber", rowNumber);
-        entry.put("status", "DUPLICATE");
-        entry.put("errorCode", errorCode);
-        entry.put("reason", reason);
+        entry.put("fullName", fullName);
         entry.put("email", email);
         entry.put("phone", phone);
+        entry.put("age", age);
+        entry.put("state", state);
+        entry.put("postalCode", postalCode);
+        entry.put("status", status);
+        entry.put("errorCode", errorCode);
+        entry.put("reason", reason);
         return entry;
+    }
+
+    static String escapeCsvCell(String rawValue) {
+        String value = rawValue == null ? "" : rawValue;
+        if (!value.isEmpty()) {
+            char first = value.charAt(0);
+            if (first == '=' || first == '+' || first == '-' || first == '@' || first == '\t' || first == '\r') {
+                value = "'" + value;
+            }
+        }
+        boolean needsQuoting = value.contains(",") || value.contains("\"") || value.contains("\n") || value.contains("\r");
+        if (!needsQuoting) {
+            return value;
+        }
+        return "\"" + value.replace("\"", "\"\"") + "\"";
+    }
+
+    private String stringValue(Object value) {
+        return value == null ? "" : String.valueOf(value);
     }
 
     private String generateTokenHash() {
