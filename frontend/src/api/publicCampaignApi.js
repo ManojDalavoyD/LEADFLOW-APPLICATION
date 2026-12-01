@@ -11,3 +11,8 @@ export async function submitCampaignResponseApi(payload) {
   const response = await httpClient.post('/api/public/campaigns/respond', payload);
   return response.data;
 }
+
+export async function unsubscribeApi(token) {
+  const response = await httpClient.post('/api/public/unsubscribe', { token });
+  return response.data;
+}
