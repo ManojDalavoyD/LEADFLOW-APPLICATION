@@ -22,3 +22,8 @@ spring:
 logging:
   level:
     com.leadflow: DEBUG
+
+app:
+  seed:
+    enabled: ${APP_SEED_ENABLED:true}
+    demo-password: ${APP_DEMO_SEED_PASSWORD:LeadFlow@123}
