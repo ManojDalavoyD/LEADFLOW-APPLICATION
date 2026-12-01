@@ -1,0 +1,19 @@
+full_name,email,phone,age,state,postal_code
+Aarav Sharma,aarav.sharma@example.test,+919876501001,31,KA,560001
+Meera Nair,meera.nair@example.test,9876501002,28,KL,682001
+Kabir Verma,kabir.verma@example.test,+91 9876501003,42,MH,400001
+Diya Patel,diya.patel@example.test,9876501004,35,GJ,380001
+Riya Deshmukh,riya.deshmukh@example.test,+91-9876501005,29,MH,411001
+Karthik Reddy,karthik.reddy@example.test,9876501006,46,TS,500001
+Neha Iyer,neha.iyer@example.test,9876501007,38,TN,600001
+Suresh Joshi,suresh.joshi@example.test,9876501008,52,DL,110001
+Aarav Duplicate Email,AARAV.SHARMA@example.test,9876501099,31,KA,560001
+Meera Duplicate Phone,meera.other@example.test,+919876501002,29,KL,682001
+Invalid Email User,not-an-email,9876501011,33,KA,560002
+,missing.name@example.test,9876501012,30,KA,560003
+Underage Applicant,underage.user@example.test,9876501013,15,TN,600002
+NonNumeric Age,bad.age@example.test,9876501014,thirty,MH,400002
+Short Phone User,short.phone@example.test,12345,34,DL,110002
+Invalid State User,bad.state@example.test,9876501016,37,ZZ,560004
+Invalid Pin User,bad.pin@example.test,9876501017,40,KA,5600
+Empty Fields User,,9876501018,,KA,
