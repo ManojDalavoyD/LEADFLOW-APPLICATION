@@ -1,0 +1,27 @@
+package com.leadflow.security;
+
+/**
+ * Fine-grained permissions mapped to the five LeadFlow roles.
+ */
+public enum Permission {
+    USER_READ,
+    USER_CREATE,
+    USER_STATUS_MANAGE,
+    CAMPAIGN_READ,
+    CAMPAIGN_WRITE,
+    CAMPAIGN_APPROVE,
+    CONTACT_IMPORT,
+    EMAIL_DISTRIBUTE,
+    LEAD_READ,
+    LEAD_WRITE,
+    QUOTE_WRITE,
+    QUOTE_UNDERWRITE,
+    CONVERSION_EXECUTE,
+    DASHBOARD_ADMIN,
+    DASHBOARD_MARKETING,
+    DASHBOARD_CAMPAIGN,
+    DASHBOARD_SALES,
+    DASHBOARD_UNDERWRITER,
+    AUDIT_VIEW,
+    SYSTEM_SETTINGS_MANAGE
+}

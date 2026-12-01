@@ -2,6 +2,7 @@ package com.leadflow.security;
 
 import com.leadflow.user.Role;
 import com.leadflow.user.User;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.security.core.GrantedAuthority;
@@ -9,7 +10,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
 /**
- * Spring Security principal wrapping an internal {@link User} record.
+ * Spring Security principal wrapping an internal {@link User} record with role and permission authorities.
  */
 public class LeadFlowUserDetails implements UserDetails {
 
@@ -28,7 +29,13 @@ public class LeadFlowUserDetails implements UserDetails {
         this.passwordHash = user.getPasswordHash();
         this.role = user.getRole();
         this.active = user.isActive();
-        this.authorities = List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()));
+
+        List<GrantedAuthority> granted = new ArrayList<>();
+        granted.add(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()));
+        for (Permission permission : RolePermissions.permissionsFor(user.getRole())) {
+            granted.add(new SimpleGrantedAuthority(permission.name()));
+        }
+        this.authorities = List.copyOf(granted);
     }
 
     public Long getId() {

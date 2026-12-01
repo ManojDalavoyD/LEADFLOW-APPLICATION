@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
@@ -26,7 +27,7 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 /**
- * Spring Security stateless JWT and CORS configuration for LeadFlow.
+ * Spring Security stateless JWT, RBAC URL policy, method security, and CORS configuration.
  */
 @Configuration
 @EnableWebSecurity
@@ -53,8 +54,11 @@ public class SecurityConfig {
                         .accessDeniedHandler(accessDeniedHandler)
                 )
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(
                                 "/api/auth/login",
+                                "/api/public/**",
+                                "/api/email/provider-webhook",
                                 "/actuator/health",
                                 "/actuator/health/**",
                                 "/actuator/info",
@@ -62,6 +66,19 @@ public class SecurityConfig {
                                 "/swagger-ui/**",
                                 "/swagger-ui.html"
                         ).permitAll()
+                        .requestMatchers("/api/audit-logs/**", "/api/dashboard/admin/**")
+                        .hasRole("ADMIN")
+                        .requestMatchers("/api/dashboard/marketing-manager/**")
+                        .hasRole("MARKETING_MANAGER")
+                        .requestMatchers("/api/dashboard/campaign-manager/**")
+                        .hasRole("CAMPAIGN_MANAGER")
+                        .requestMatchers("/api/dashboard/sales-agent/**")
+                        .hasRole("SALES_AGENT")
+                        .requestMatchers("/api/dashboard/underwriter/**", "/api/underwriting/**")
+                        .hasRole("UNDERWRITER")
+                        .requestMatchers("/api/users/**")
+                        .hasAnyRole("ADMIN", "MARKETING_MANAGER")
+                        .requestMatchers("/api/**").authenticated()
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
@@ -79,6 +96,7 @@ public class SecurityConfig {
         config.setAllowedOrigins(allowedOrigins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With"));
+        config.setExposedHeaders(List.of("Content-Disposition"));
         config.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
