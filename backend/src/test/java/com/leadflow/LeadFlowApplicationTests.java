@@ -39,6 +39,7 @@ class LeadFlowApplicationTests {
     @Test
     void unauthenticatedPrivateEndpointIsRejected() throws Exception {
         mockMvc.perform(get("/api/non-existent-protected"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
     }
 }

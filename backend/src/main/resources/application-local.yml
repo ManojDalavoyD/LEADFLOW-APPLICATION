@@ -24,6 +24,9 @@ logging:
     com.leadflow: DEBUG
 
 app:
+  jwt:
+    secret: ${JWT_SECRET:leadflow-local-dev-jwt-secret-key-min-32-bytes}
+    expiration-seconds: ${JWT_EXPIRATION_SECONDS:3600}
   seed:
     enabled: ${APP_SEED_ENABLED:true}
     demo-password: ${APP_DEMO_SEED_PASSWORD:LeadFlow@123}
