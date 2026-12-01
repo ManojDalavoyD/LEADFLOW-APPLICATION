@@ -22,6 +22,10 @@ app:
     local-dir: ${APP_STORAGE_LOCAL_DIR:./storage}
   import:
     max-file-bytes: ${APP_IMPORT_MAX_FILE_BYTES:5242880}
+  email:
+    provider: ${APP_EMAIL_PROVIDER:smtp}
+    from-address: ${APP_EMAIL_FROM_ADDRESS:no-reply@leadflow.local}
+    from-name: ${APP_EMAIL_FROM_NAME:LeadFlow Insurance}
 
 management:
   endpoints:
