@@ -1,0 +1,101 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { AuthProvider } from '../../auth/AuthContext';
+import AppRouter from '../../routes/AppRouter';
+import * as authApi from '../../api/authApi';
+
+vi.mock('../../api/authApi', () => ({
+  loginApi: vi.fn(),
+  fetchCurrentUserApi: vi.fn(),
+  changePasswordApi: vi.fn(),
+}));
+
+vi.mock('../../api/healthApi', () => ({
+  fetchBackendHealth: vi.fn().mockResolvedValue({ status: 'UP' }),
+}));
+
+describe('LoginPage', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('validates empty login fields client-side', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={['/login']}>
+        <AuthProvider>
+          <AppRouter />
+        </AuthProvider>
+      </MemoryRouter>
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Sign In' }));
+
+    expect(await screen.findByText('Please enter a valid work email')).toBeInTheDocument();
+    expect(screen.getByText('Password is required')).toBeInTheDocument();
+    expect(authApi.loginApi).not.toHaveBeenCalled();
+  });
+
+  it('displays server error on invalid credentials or inactive account', async () => {
+    const user = userEvent.setup();
+    authApi.loginApi.mockRejectedValueOnce({
+      response: { data: { message: 'Account is inactive' } },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/login']}>
+        <AuthProvider>
+          <AppRouter />
+        </AuthProvider>
+      </MemoryRouter>
+    );
+
+    await user.type(screen.getByLabelText('Work Email'), 'inactive@leadflow.local');
+    await user.type(screen.getByLabelText('Password'), 'LeadFlow@123');
+    await user.click(screen.getByRole('button', { name: 'Sign In' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('Account is inactive');
+    });
+  });
+
+  it.each([
+    ['ADMIN', 'Admin Workspace', 'Admin Dashboard'],
+    ['MARKETING_MANAGER', 'Marketing Manager Workspace', 'Marketing Dashboard'],
+    ['CAMPAIGN_MANAGER', 'Campaign Manager Workspace', 'Campaigns'],
+    ['SALES_AGENT', 'Sales Agent Workspace', 'My Leads'],
+    ['UNDERWRITER', 'Underwriter Workspace', 'Underwriting Queue'],
+  ])('redirects %s to its role workspace and shows only its nav links', async (role, expectedHeading, expectedNav) => {
+    const user = userEvent.setup();
+    authApi.loginApi.mockResolvedValueOnce({
+      token: 'jwt-token-value',
+      expiresIn: 3600,
+      user: {
+        id: 1,
+        fullName: `${role} User`,
+        email: `${role.toLowerCase()}@leadflow.local`,
+        role,
+        active: true,
+      },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/login']}>
+        <AuthProvider>
+          <AppRouter />
+        </AuthProvider>
+      </MemoryRouter>
+    );
+
+    await user.type(screen.getByLabelText('Work Email'), `${role.toLowerCase()}@leadflow.local`);
+    await user.type(screen.getByLabelText('Password'), 'LeadFlow@123');
+    await user.click(screen.getByRole('button', { name: 'Sign In' }));
+
+    expect(await screen.findByText(expectedHeading)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: expectedNav })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Profile & Password' })).toBeInTheDocument();
+    expect(screen.getAllByRole('link')).toHaveLength(2);
+  });
+});
