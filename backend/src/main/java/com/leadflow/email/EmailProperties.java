@@ -1,0 +1,38 @@
+package com.leadflow.email;
+
+import org.springframework.boot.context.properties.ConfigurationProperties;
+
+/**
+ * Configuration properties for {@link EmailService} providers.
+ */
+@ConfigurationProperties(prefix = "app.email")
+public class EmailProperties {
+
+    private String provider = "smtp";
+    private String fromAddress = "no-reply@leadflow.local";
+    private String fromName = "LeadFlow Insurance";
+
+    public String getProvider() {
+        return provider;
+    }
+
+    public void setProvider(String provider) {
+        this.provider = provider;
+    }
+
+    public String getFromAddress() {
+        return fromAddress;
+    }
+
+    public void setFromAddress(String fromAddress) {
+        this.fromAddress = fromAddress;
+    }
+
+    public String getFromName() {
+        return fromName;
+    }
+
+    public void setFromName(String fromName) {
+        this.fromName = fromName;
+    }
+}
