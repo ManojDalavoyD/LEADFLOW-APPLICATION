@@ -5,6 +5,11 @@ import com.leadflow.campaign.Campaign;
 import com.leadflow.campaign.CampaignRepository;
 import com.leadflow.common.BusinessException;
 import com.leadflow.common.ResourceNotFoundException;
+import com.leadflow.contact.Contact;
+import com.leadflow.contact.ContactRepository;
+import com.leadflow.recipient.CampaignRecipient;
+import com.leadflow.recipient.CampaignRecipientRepository;
+import com.leadflow.recipient.RecipientStatus;
 import com.leadflow.security.LeadFlowUserDetails;
 import com.leadflow.security.OwnershipService;
 import com.leadflow.storage.StorageService;
@@ -15,11 +20,19 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -49,8 +62,12 @@ public class ContactImportService {
             "text/plain"
     );
 
+    private static final SecureRandom TOKEN_RANDOM = new SecureRandom();
+
     private final CampaignRepository campaignRepository;
     private final ContactImportRepository contactImportRepository;
+    private final ContactRepository contactRepository;
+    private final CampaignRecipientRepository campaignRecipientRepository;
     private final UserRepository userRepository;
     private final OwnershipService ownershipService;
     private final StorageService storageService;
@@ -61,6 +78,8 @@ public class ContactImportService {
     public ContactImportService(
             CampaignRepository campaignRepository,
             ContactImportRepository contactImportRepository,
+            ContactRepository contactRepository,
+            CampaignRecipientRepository campaignRecipientRepository,
             UserRepository userRepository,
             OwnershipService ownershipService,
             StorageService storageService,
@@ -70,6 +89,8 @@ public class ContactImportService {
     ) {
         this.campaignRepository = campaignRepository;
         this.contactImportRepository = contactImportRepository;
+        this.contactRepository = contactRepository;
+        this.campaignRecipientRepository = campaignRecipientRepository;
         this.userRepository = userRepository;
         this.ownershipService = ownershipService;
         this.storageService = storageService;
@@ -99,6 +120,7 @@ public class ContactImportService {
                 .map(err -> {
                     Map<String, Object> m = new LinkedHashMap<>();
                     m.put("rowNumber", err.rowNumber());
+                    m.put("status", "REJECTED");
                     m.put("errorCode", err.errorCode());
                     m.put("reason", err.reason());
                     m.put("email", err.email());
@@ -106,10 +128,69 @@ public class ContactImportService {
                 })
                 .toList();
 
+        Set<String> seenEmailsInFile = new HashSet<>();
+        Set<String> seenPhonesInFile = new HashSet<>();
+        List<Map<String, Object>> duplicateEntries = new ArrayList<>();
+        int acceptedCount = 0;
+
+        for (CsvRowValidator.ValidatedRow row : validation.validRows()) {
+            if (!seenEmailsInFile.add(row.normalizedEmail()) || !seenPhonesInFile.add(row.normalizedPhone())) {
+                duplicateEntries.add(duplicateEntry(
+                        row.rowNumber(),
+                        "DUPLICATE_IN_FILE",
+                        "Duplicate normalized email or phone within uploaded CSV",
+                        row.normalizedEmail(),
+                        row.normalizedPhone()
+                ));
+                continue;
+            }
+
+            Optional<Contact> existingContact = contactRepository.findByNormalizedEmailOrNormalizedPhone(
+                    row.normalizedEmail(),
+                    row.normalizedPhone()
+            );
+            if (existingContact.isPresent()) {
+                duplicateEntries.add(duplicateEntry(
+                        row.rowNumber(),
+                        "DUPLICATE_IN_DATABASE",
+                        "Existing contact found with matching email or phone",
+                        row.normalizedEmail(),
+                        row.normalizedPhone()
+                ));
+                continue;
+            }
+
+            Contact contact = new Contact();
+            contact.setFullName(row.fullName());
+            contact.setEmail(row.email());
+            contact.setNormalizedEmail(row.normalizedEmail());
+            contact.setPhone(row.phone());
+            contact.setNormalizedPhone(row.normalizedPhone());
+            contact.setAge(row.age());
+            contact.setStateCode(row.stateCode());
+            contact.setPostalCode(row.postalCode());
+            Contact savedContact = contactRepository.save(contact);
+
+            if (!campaignRecipientRepository.existsByCampaignIdAndContactId(campaign.getId(), savedContact.getId())) {
+                CampaignRecipient recipient = new CampaignRecipient();
+                recipient.setCampaign(campaign);
+                recipient.setContact(savedContact);
+                recipient.setTokenHash(generateTokenHash());
+                recipient.setStatus(RecipientStatus.PENDING);
+                recipient.setEmailAddressSnapshot(savedContact.getNormalizedEmail());
+                recipient.setTokenExpiresAt(campaign.getEndDate().plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant());
+                campaignRecipientRepository.save(recipient);
+            }
+            acceptedCount++;
+        }
+
         Map<String, Object> report = new LinkedHashMap<>();
         report.put("headers", headers);
-        report.put("validRowCount", validation.validRows().size());
+        report.put("acceptedCount", acceptedCount);
+        report.put("rejectedCount", errorEntries.size());
+        report.put("duplicateCount", duplicateEntries.size());
         report.put("errors", errorEntries);
+        report.put("duplicates", duplicateEntries);
 
         ContactImport contactImport = new ContactImport();
         contactImport.setCampaign(campaign);
@@ -117,9 +198,11 @@ public class ContactImportService {
         contactImport.setOriginalFileName(originalName);
         contactImport.setStoredFileKey(storedKey);
         contactImport.setTotalRows(validation.totalRows());
-        contactImport.setAcceptedCount(validation.validRows().size());
-        contactImport.setRejectedCount(validation.errors().size());
-        contactImport.setImportStatus(ImportStatus.UPLOADED);
+        contactImport.setAcceptedCount(acceptedCount);
+        contactImport.setRejectedCount(errorEntries.size());
+        contactImport.setDuplicateCount(duplicateEntries.size());
+        contactImport.setImportStatus(ImportStatus.COMPLETED);
+        contactImport.setCompletedAt(Instant.now());
         contactImport.setValidationReport(report);
 
         ContactImport saved = contactImportRepository.save(contactImport);
@@ -230,5 +313,33 @@ public class ContactImportService {
         }
         fields.add(current.toString());
         return fields;
+    }
+
+    private Map<String, Object> duplicateEntry(
+            int rowNumber,
+            String errorCode,
+            String reason,
+            String email,
+            String phone
+    ) {
+        Map<String, Object> entry = new LinkedHashMap<>();
+        entry.put("rowNumber", rowNumber);
+        entry.put("status", "DUPLICATE");
+        entry.put("errorCode", errorCode);
+        entry.put("reason", reason);
+        entry.put("email", email);
+        entry.put("phone", phone);
+        return entry;
+    }
+
+    private String generateTokenHash() {
+        byte[] raw = new byte[32];
+        TOKEN_RANDOM.nextBytes(raw);
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(raw);
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 unavailable", ex);
+        }
     }
 }

@@ -11,9 +11,12 @@ import com.leadflow.audit.AuditLogRepository;
 import com.leadflow.campaign.Campaign;
 import com.leadflow.campaign.CampaignRepository;
 import com.leadflow.campaign.CampaignStatus;
+import com.leadflow.contact.Contact;
+import com.leadflow.contact.ContactRepository;
 import com.leadflow.product.Product;
 import com.leadflow.product.ProductCode;
 import com.leadflow.product.ProductRepository;
+import com.leadflow.recipient.CampaignRecipientRepository;
 import com.leadflow.security.JwtService;
 import com.leadflow.storage.StorageService;
 import com.leadflow.user.Role;
@@ -48,6 +51,12 @@ class ContactImportControllerIntegrationTest {
     private ContactImportRepository contactImportRepository;
 
     @Autowired
+    private CampaignRecipientRepository campaignRecipientRepository;
+
+    @Autowired
+    private ContactRepository contactRepository;
+
+    @Autowired
     private CampaignRepository campaignRepository;
 
     @Autowired
@@ -75,7 +84,9 @@ class ContactImportControllerIntegrationTest {
     @BeforeEach
     void setUp() {
         auditLogRepository.deleteAll();
+        campaignRecipientRepository.deleteAll();
         contactImportRepository.deleteAll();
+        contactRepository.deleteAll();
         campaignRepository.deleteAll();
         productRepository.deleteAll();
         userRepository.deleteAll();
@@ -120,7 +131,7 @@ class ContactImportControllerIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.campaignId").value(campaign.getId()))
                 .andExpect(jsonPath("$.originalFileName").value("contacts.csv"))
-                .andExpect(jsonPath("$.importStatus").value("UPLOADED"))
+                .andExpect(jsonPath("$.importStatus").value("COMPLETED"))
                 .andReturn();
 
         JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
@@ -220,6 +231,69 @@ class ContactImportControllerIntegrationTest {
 
         String storedKey = objectMapper.readTree(result.getResponse().getContentAsString()).get("storedFileKey").asText();
         storageService.delete(storedKey);
+    }
+
+    @Test
+    void detectsIntraCsvAndDatabaseDuplicatesWithoutOverwritingExistingContacts() throws Exception {
+        String token = jwtService.generateToken(ownerCm);
+
+        String firstCsv = """
+                full_name,email,phone,age,state,postal_code
+                Aarav Sharma,aarav.sharma@example.test,+919876501001,31,KA,560001
+                Aarav Duplicate Email,AARAV.SHARMA@example.test,9876501099,31,KA,560001
+                Aarav Duplicate Phone,other.email@example.test,9876501001,29,KL,682001
+                Meera Nair,meera.nair@example.test,9876501002,28,KL,682001
+                """;
+
+        MvcResult firstResult = mockMvc.perform(multipart("/api/campaigns/" + campaign.getId() + "/imports")
+                        .file(new MockMultipartFile(
+                                "file",
+                                "duplicates.csv",
+                                "text/csv",
+                                firstCsv.getBytes(StandardCharsets.UTF_8)
+                        ))
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.totalRows").value(4))
+                .andExpect(jsonPath("$.acceptedCount").value(2))
+                .andExpect(jsonPath("$.duplicateCount").value(2))
+                .andExpect(jsonPath("$.rejectedCount").value(0))
+                .andExpect(jsonPath("$.validationReport.duplicates[0].errorCode").value("DUPLICATE_IN_FILE"))
+                .andExpect(jsonPath("$.validationReport.duplicates[1].errorCode").value("DUPLICATE_IN_FILE"))
+                .andReturn();
+
+        storageService.delete(objectMapper.readTree(firstResult.getResponse().getContentAsString()).get("storedFileKey").asText());
+
+        // Retry with modified name/age for existing contacts -> must be flagged DUPLICATE_IN_DATABASE and never overwrite
+        String retryCsv = """
+                full_name,email,phone,age,state,postal_code
+                Changed Name,aarav.sharma@example.test,9876501088,55,MH,400001
+                Another Name,new.email@example.test,+91 9876501002,45,TN,600001
+                """;
+
+        MvcResult retryResult = mockMvc.perform(multipart("/api/campaigns/" + campaign.getId() + "/imports")
+                        .file(new MockMultipartFile(
+                                "file",
+                                "retry.csv",
+                                "text/csv",
+                                retryCsv.getBytes(StandardCharsets.UTF_8)
+                        ))
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.totalRows").value(2))
+                .andExpect(jsonPath("$.acceptedCount").value(0))
+                .andExpect(jsonPath("$.duplicateCount").value(2))
+                .andExpect(jsonPath("$.validationReport.duplicates[0].errorCode").value("DUPLICATE_IN_DATABASE"))
+                .andExpect(jsonPath("$.validationReport.duplicates[1].errorCode").value("DUPLICATE_IN_DATABASE"))
+                .andReturn();
+
+        storageService.delete(objectMapper.readTree(retryResult.getResponse().getContentAsString()).get("storedFileKey").asText());
+
+        assertThat(contactRepository.count()).isEqualTo(2);
+        assertThat(campaignRecipientRepository.count()).isEqualTo(2);
+        Contact aarav = contactRepository.findByNormalizedEmailOrNormalizedPhone("aarav.sharma@example.test", "").orElseThrow();
+        assertThat(aarav.getFullName()).isEqualTo("Aarav Sharma");
+        assertThat(aarav.getAge()).isEqualTo(31);
     }
 
     private User saveUser(String fullName, String email, Role role) {
