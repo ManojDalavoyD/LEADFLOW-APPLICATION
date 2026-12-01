@@ -1,5 +1,6 @@
 package com.leadflow.response;
 
+import com.leadflow.audit.AuditService;
 import com.leadflow.campaign.Campaign;
 import com.leadflow.campaign.CampaignStatus;
 import com.leadflow.common.BusinessException;
@@ -7,13 +8,17 @@ import com.leadflow.contactimport.RegionalContactValidator;
 import com.leadflow.email.CampaignEvent;
 import com.leadflow.email.CampaignEventRepository;
 import com.leadflow.email.CampaignEventType;
+import com.leadflow.recipient.ActionTokenPurpose;
 import com.leadflow.recipient.CampaignRecipient;
 import com.leadflow.recipient.CampaignRecipientRepository;
+import com.leadflow.recipient.RecipientActionToken;
+import com.leadflow.recipient.RecipientActionTokenRepository;
 import com.leadflow.recipient.RecipientStatus;
 import com.leadflow.recipient.RecipientTokenService;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Locale;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,22 +31,28 @@ public class PublicResponseService {
 
     private final RecipientTokenService tokenService;
     private final CampaignRecipientRepository recipientRepository;
+    private final RecipientActionTokenRepository actionTokenRepository;
     private final CampaignResponseRepository responseRepository;
     private final CampaignEventRepository campaignEventRepository;
     private final RegionalContactValidator regionalValidator;
+    private final AuditService auditService;
 
     public PublicResponseService(
             RecipientTokenService tokenService,
             CampaignRecipientRepository recipientRepository,
+            RecipientActionTokenRepository actionTokenRepository,
             CampaignResponseRepository responseRepository,
             CampaignEventRepository campaignEventRepository,
-            RegionalContactValidator regionalValidator
+            RegionalContactValidator regionalValidator,
+            AuditService auditService
     ) {
         this.tokenService = tokenService;
         this.recipientRepository = recipientRepository;
+        this.actionTokenRepository = actionTokenRepository;
         this.responseRepository = responseRepository;
         this.campaignEventRepository = campaignEventRepository;
         this.regionalValidator = regionalValidator;
+        this.auditService = auditService;
     }
 
     @Transactional
@@ -128,6 +139,33 @@ public class PublicResponseService {
                 false,
                 "Thank you! Your insurance inquiry has been received."
         );
+    }
+
+    @Transactional
+    public PublicUnsubscribeResult unsubscribe(String rawToken) {
+        RecipientActionToken actionToken = tokenService.validateActionToken(rawToken, ActionTokenPurpose.UNSUBSCRIBE);
+        Instant now = Instant.now();
+
+        actionToken.setUsedAt(now);
+        actionTokenRepository.save(actionToken);
+
+        CampaignRecipient recipient = actionToken.getRecipient();
+        recipient.setStatus(RecipientStatus.UNSUBSCRIBED);
+        recipient.setRevokedAt(now);
+        recipientRepository.save(recipient);
+
+        Campaign campaign = recipient.getCampaign();
+        recordEvent(campaign, recipient, CampaignEventType.UNSUBSCRIBED, "PUBLIC_UNSUBSCRIBE");
+        auditService.record(
+                null,
+                "CAMPAIGN_RECIPIENT",
+                recipient.getId(),
+                "RECIPIENT_UNSUBSCRIBED",
+                null,
+                Map.of("campaignId", campaign.getId(), "status", RecipientStatus.UNSUBSCRIBED.name())
+        );
+
+        return new PublicUnsubscribeResult(true, "You have been unsubscribed from future campaign emails.");
     }
 
     private void ensureCampaignActiveOrApproved(Campaign campaign) {

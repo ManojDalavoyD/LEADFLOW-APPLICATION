@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.leadflow.audit.AuditLogRepository;
 import com.leadflow.campaign.Campaign;
 import com.leadflow.campaign.CampaignRepository;
 import com.leadflow.campaign.CampaignStatus;
@@ -19,6 +20,7 @@ import com.leadflow.email.EmailMessageRepository;
 import com.leadflow.product.Product;
 import com.leadflow.product.ProductCode;
 import com.leadflow.product.ProductRepository;
+import com.leadflow.recipient.ActionTokenPurpose;
 import com.leadflow.recipient.CampaignRecipient;
 import com.leadflow.recipient.CampaignRecipientRepository;
 import com.leadflow.recipient.RecipientActionTokenRepository;
@@ -80,6 +82,9 @@ class PublicResponseControllerIntegrationTest {
     private RecipientTokenService tokenService;
 
     @Autowired
+    private AuditLogRepository auditLogRepository;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     private Campaign campaign;
@@ -88,6 +93,7 @@ class PublicResponseControllerIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        auditLogRepository.deleteAll();
         responseRepository.deleteAll();
         campaignEventRepository.deleteAll();
         emailMessageRepository.deleteAll();
@@ -235,5 +241,49 @@ class PublicResponseControllerIntegrationTest {
         assertThatThrownBy(() -> limiter.checkLimit("10.0.0.1"))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getCode()).isEqualTo("RATE_LIMIT_EXCEEDED"));
+    }
+
+    @Test
+    void unsubscribeUsesDedicatedActionTokenMarksUnsubscribedAndPreventsReuse() throws Exception {
+        // Response token cannot be used as unsubscribe token
+        mockMvc.perform(post("/api/public/unsubscribe")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"token": "%s"}
+                                """.formatted(rawToken)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("INVALID_TOKEN"));
+
+        String unsubToken = tokenService.issueActionToken(
+                recipient,
+                ActionTokenPurpose.UNSUBSCRIBE,
+                Instant.now().plus(7, ChronoUnit.DAYS)
+        );
+
+        mockMvc.perform(post("/api/public/unsubscribe")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"token": "%s"}
+                                """.formatted(unsubToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.unsubscribed").value(true));
+
+        CampaignRecipient updated = recipientRepository.findById(recipient.getId()).orElseThrow();
+        assertThat(updated.getStatus()).isEqualTo(RecipientStatus.UNSUBSCRIBED);
+        assertThat(updated.getRevokedAt()).isNotNull();
+        assertThat(campaignEventRepository.countByCampaignIdAndEventType(
+                campaign.getId(), CampaignEventType.UNSUBSCRIBED)).isEqualTo(1);
+        assertThat(auditLogRepository.findAll())
+                .extracting(log -> log.getAction())
+                .contains("RECIPIENT_UNSUBSCRIBED");
+
+        // Reusing same unsubscribe token is rejected
+        mockMvc.perform(post("/api/public/unsubscribe")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"token": "%s"}
+                                """.formatted(unsubToken)))
+                .andExpect(status().isGone())
+                .andExpect(jsonPath("$.code").value("TOKEN_USED"));
     }
 }

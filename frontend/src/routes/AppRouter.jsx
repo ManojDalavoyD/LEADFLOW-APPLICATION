@@ -8,6 +8,7 @@ import CampaignResponsePage from '../pages/public/CampaignResponsePage';
 import HomePage from '../pages/public/HomePage';
 import LoginPage from '../pages/public/LoginPage';
 import NotFoundPage from '../pages/public/NotFoundPage';
+import UnsubscribePage from '../pages/public/UnsubscribePage';
 import ProfilePage from '../pages/shared/ProfilePage';
 import RoleWorkspacePage from '../pages/shared/RoleWorkspacePage';
 import { ROLES } from '../types/constants';
@@ -20,6 +21,7 @@ export default function AppRouter() {
         <Route path="/" element={<HomePage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/c/:campaignCode" element={<CampaignResponsePage />} />
+        <Route path="/unsubscribe" element={<UnsubscribePage />} />
       </Route>
 
       <Route element={<ProtectedRoute />}>
