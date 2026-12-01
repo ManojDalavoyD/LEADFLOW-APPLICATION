@@ -9,6 +9,7 @@ import {
   fetchProductsApi,
   rejectCampaignApi,
   requestCampaignChangesApi,
+  sendCampaignEmailsApi,
   submitCampaignApi,
   updateCampaignApi,
 } from '../../api/campaignsApi';
@@ -181,6 +182,14 @@ export default function CampaignsPage() {
         updated = await activateCampaignApi(campaignId);
       } else if (action === 'cancel') {
         updated = await cancelCampaignApi(campaignId);
+      } else if (action === 'send') {
+        const result = await sendCampaignEmailsApi(campaignId);
+        setFeedback({
+          variant: 'success',
+          text: `Dispatched ${result.sentCount} of ${result.eligibleCount} eligible emails (${result.failedCount} failed).`,
+        });
+        await loadCampaigns();
+        return;
       }
       if (updated) {
         setSelectedCampaign(updated);

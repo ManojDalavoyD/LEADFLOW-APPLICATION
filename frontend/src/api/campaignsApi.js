@@ -81,3 +81,13 @@ export async function downloadImportReportCsvApi(importId, rejectedOnly = false)
   const response = await httpClient.get(path, { responseType: 'blob' });
   return response.data;
 }
+
+export async function sendCampaignEmailsApi(campaignId) {
+  const response = await httpClient.post(`/api/campaigns/${campaignId}/send`);
+  return response.data;
+}
+
+export async function fetchCampaignEmailStatsApi(campaignId) {
+  const response = await httpClient.get(`/api/campaigns/${campaignId}/email-statistics`);
+  return response.data;
+}

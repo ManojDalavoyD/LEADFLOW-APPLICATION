@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { fetchCampaignEmailStatsApi } from '../api/campaignsApi';
 import AlertBanner from './AlertBanner';
 import CampaignImportPanel from './CampaignImportPanel';
 import StatusBadge from './StatusBadge';
@@ -73,6 +74,25 @@ export default function CampaignDetailPanel({
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
+  const [confirmSend, setConfirmSend] = useState(false);
+  const [emailStats, setEmailStats] = useState(null);
+
+  const campaignId = campaign?.id;
+  const loadEmailStats = useCallback(async () => {
+    if (!campaignId) {
+      return;
+    }
+    try {
+      const stats = await fetchCampaignEmailStatsApi(campaignId);
+      setEmailStats(stats);
+    } catch {
+      setEmailStats(null);
+    }
+  }, [campaignId]);
+
+  useEffect(() => {
+    loadEmailStats();
+  }, [loadEmailStats]);
 
   if (!campaign) {
     return null;
@@ -84,6 +104,8 @@ export default function CampaignDetailPanel({
   const canReview = isMarketingManager && !isOwner && campaign.status === 'PENDING_APPROVAL';
   const canSubmit = canEdit && isEditable;
   const canActivate = (canEdit || isMarketingManager) && campaign.status === 'APPROVED';
+  const canSendEmails =
+    canEdit && (campaign.status === 'APPROVED' || campaign.status === 'ACTIVE');
   const canCancel =
     (canEdit || isMarketingManager) &&
     (campaign.status === 'APPROVED' || campaign.status === 'ACTIVE');
@@ -97,8 +119,10 @@ export default function CampaignDetailPanel({
     try {
       await onWorkflowAction(action, campaign.id, payload);
       setDecisionMode(null);
+      setConfirmSend(false);
       setReason('');
       setReasonError('');
+      await loadEmailStats();
     } finally {
       setActionBusy(false);
     }
@@ -198,6 +222,16 @@ export default function CampaignDetailPanel({
               Activate
             </button>
           )}
+          {canSendEmails && onWorkflowAction && (
+            <button
+              type="button"
+              className="lf-btn lf-btn-primary"
+              disabled={actionBusy}
+              onClick={() => setConfirmSend(true)}
+            >
+              Send Campaign
+            </button>
+          )}
           {canCancel && onWorkflowAction && (
             <button
               type="button"
@@ -213,6 +247,37 @@ export default function CampaignDetailPanel({
           </button>
         </div>
       </div>
+
+      {confirmSend && (
+        <div
+          className="lf-card"
+          style={{ marginBottom: '1rem', backgroundColor: 'var(--bg-ivory)' }}
+          role="dialog"
+          aria-label="Confirm Campaign Email Distribution"
+        >
+          <p style={{ margin: '0 0 0.75rem' }}>
+            Send campaign emails to all eligible non-unsubscribed recipients for{' '}
+            <strong>{campaign.campaignCode}</strong>?
+          </p>
+          <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              className="lf-btn lf-btn-secondary"
+              onClick={() => setConfirmSend(false)}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="lf-btn lf-btn-primary"
+              disabled={actionBusy}
+              onClick={() => runAction('send')}
+            >
+              {actionBusy ? 'Sending...' : 'Confirm Send'}
+            </button>
+          </div>
+        </div>
+      )}
 
       {decisionMode && (
         <form
@@ -318,6 +383,23 @@ export default function CampaignDetailPanel({
           ))}
         </ul>
       </div>
+
+      {emailStats && (
+        <div className="lf-grid lf-grid-3" style={{ marginBottom: '1rem' }} aria-label="Email Distribution Statistics">
+          <div>
+            <div className="lf-label">Total Recipients</div>
+            <strong>{emailStats.totalRecipients}</strong>
+          </div>
+          <div>
+            <div className="lf-label">Sent / Delivered</div>
+            <strong>{emailStats.sentCount + emailStats.deliveredCount}</strong>
+          </div>
+          <div>
+            <div className="lf-label">Pending / Unsubscribed</div>
+            <strong>{emailStats.pendingCount} / {emailStats.unsubscribedCount}</strong>
+          </div>
+        </div>
+      )}
 
       <CampaignImportPanel campaignId={campaign.id} canUpload={canEdit} />
     </section>
