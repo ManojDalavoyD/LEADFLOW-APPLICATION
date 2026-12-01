@@ -2,6 +2,7 @@ import { Route, Routes } from 'react-router-dom';
 import AppLayout from '../layouts/AppLayout';
 import PublicLayout from '../layouts/PublicLayout';
 import AdminUsersPage from '../pages/admin/AdminUsersPage';
+import CampaignsPage from '../pages/campaign-manager/CampaignsPage';
 import MarketingTeamPage from '../pages/marketing-manager/MarketingTeamPage';
 import HomePage from '../pages/public/HomePage';
 import LoginPage from '../pages/public/LoginPage';
@@ -47,18 +48,11 @@ export default function AppRouter() {
               }
             />
             <Route path="/marketing/team" element={<MarketingTeamPage />} />
+            <Route path="/marketing/campaigns" element={<CampaignsPage />} />
           </Route>
 
           <Route element={<ProtectedRoute allowedRoles={[ROLES.CAMPAIGN_MANAGER]} />}>
-            <Route
-              path="/campaigns"
-              element={
-                <RoleWorkspacePage
-                  heading="Campaign Manager Workspace"
-                  summary="Create campaigns, import customer contacts, and track email responses."
-                />
-              }
-            />
+            <Route path="/campaigns" element={<CampaignsPage />} />
           </Route>
 
           <Route element={<ProtectedRoute allowedRoles={[ROLES.SALES_AGENT]} />}>

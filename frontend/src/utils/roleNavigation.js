@@ -8,6 +8,7 @@ export const ROLE_NAV_ITEMS = {
   ],
   [ROLES.MARKETING_MANAGER]: [
     { to: '/marketing', label: 'Marketing Dashboard' },
+    { to: '/marketing/campaigns', label: 'Campaigns' },
     { to: '/marketing/team', label: 'Team Management' },
     { to: '/profile', label: 'Profile & Password' },
   ],
