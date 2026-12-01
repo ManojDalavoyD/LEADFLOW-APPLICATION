@@ -70,4 +70,60 @@ public class CampaignController {
     ) {
         return ResponseEntity.ok(campaignService.updateCampaign(actor, id, request));
     }
+
+    @PostMapping("/{id}/submit")
+    @PreAuthorize("hasRole('CAMPAIGN_MANAGER')")
+    public ResponseEntity<CampaignDto> submitCampaign(
+            @AuthenticationPrincipal LeadFlowUserDetails actor,
+            @PathVariable Long id
+    ) {
+        return ResponseEntity.ok(campaignService.submitCampaign(actor, id));
+    }
+
+    @PostMapping("/{id}/approve")
+    @PreAuthorize("hasRole('MARKETING_MANAGER')")
+    public ResponseEntity<CampaignDto> approveCampaign(
+            @AuthenticationPrincipal LeadFlowUserDetails actor,
+            @PathVariable Long id
+    ) {
+        return ResponseEntity.ok(campaignService.approveCampaign(actor, id));
+    }
+
+    @PostMapping("/{id}/reject")
+    @PreAuthorize("hasRole('MARKETING_MANAGER')")
+    public ResponseEntity<CampaignDto> rejectCampaign(
+            @AuthenticationPrincipal LeadFlowUserDetails actor,
+            @PathVariable Long id,
+            @Valid @RequestBody CampaignDecisionRequest request
+    ) {
+        return ResponseEntity.ok(campaignService.rejectCampaign(actor, id, request.reason()));
+    }
+
+    @PostMapping("/{id}/request-changes")
+    @PreAuthorize("hasRole('MARKETING_MANAGER')")
+    public ResponseEntity<CampaignDto> requestChanges(
+            @AuthenticationPrincipal LeadFlowUserDetails actor,
+            @PathVariable Long id,
+            @Valid @RequestBody CampaignDecisionRequest request
+    ) {
+        return ResponseEntity.ok(campaignService.requestChanges(actor, id, request.reason()));
+    }
+
+    @PostMapping("/{id}/activate")
+    @PreAuthorize("hasAnyRole('CAMPAIGN_MANAGER', 'MARKETING_MANAGER')")
+    public ResponseEntity<CampaignDto> activateCampaign(
+            @AuthenticationPrincipal LeadFlowUserDetails actor,
+            @PathVariable Long id
+    ) {
+        return ResponseEntity.ok(campaignService.activateCampaign(actor, id));
+    }
+
+    @PostMapping("/{id}/cancel")
+    @PreAuthorize("hasAnyRole('CAMPAIGN_MANAGER', 'MARKETING_MANAGER')")
+    public ResponseEntity<CampaignDto> cancelCampaign(
+            @AuthenticationPrincipal LeadFlowUserDetails actor,
+            @PathVariable Long id
+    ) {
+        return ResponseEntity.ok(campaignService.cancelCampaign(actor, id));
+    }
 }

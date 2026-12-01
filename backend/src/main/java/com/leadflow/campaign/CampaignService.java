@@ -12,6 +12,8 @@ import com.leadflow.security.OwnershipService;
 import com.leadflow.user.User;
 import com.leadflow.user.UserRepository;
 import java.security.SecureRandom;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.time.Year;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -130,6 +132,138 @@ public class CampaignService {
         Campaign saved = campaignRepository.save(campaign);
         auditService.record(actor.getId(), "CAMPAIGN", saved.getId(), "CAMPAIGN_UPDATED", oldValues, snapshot(saved));
         return CampaignDto.from(saved);
+    }
+
+    @Transactional
+    public CampaignDto submitCampaign(LeadFlowUserDetails actor, Long id) {
+        Campaign campaign = findCampaignOrThrow(id);
+        ownershipService.requireCampaignEditAccess(actor, campaign.getCreatedBy().getId());
+        if (!campaign.getStatus().isEditable()) {
+            throw invalidTransition(campaign.getStatus(), CampaignStatus.PENDING_APPROVAL);
+        }
+
+        Map<String, Object> oldValues = snapshot(campaign);
+        campaign.setStatus(CampaignStatus.PENDING_APPROVAL);
+        campaign.setRejectionReason(null);
+
+        Campaign saved = campaignRepository.save(campaign);
+        auditService.record(actor.getId(), "CAMPAIGN", saved.getId(), "CAMPAIGN_SUBMITTED", oldValues, snapshot(saved));
+        return CampaignDto.from(saved);
+    }
+
+    @Transactional
+    public CampaignDto approveCampaign(LeadFlowUserDetails actor, Long id) {
+        Campaign campaign = findCampaignOrThrow(id);
+        ownershipService.requireCampaignApprovalAccess(actor, campaign.getCreatedBy().getId());
+        requireStatus(campaign, CampaignStatus.PENDING_APPROVAL, CampaignStatus.APPROVED);
+
+        User approver = userRepository.findById(actor.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Approver account not found"));
+
+        Map<String, Object> oldValues = snapshot(campaign);
+        campaign.setStatus(CampaignStatus.APPROVED);
+        campaign.setApprovedBy(approver);
+        campaign.setApprovedAt(Instant.now());
+        campaign.setRejectionReason(null);
+
+        Campaign saved = campaignRepository.save(campaign);
+        auditService.record(actor.getId(), "CAMPAIGN", saved.getId(), "CAMPAIGN_APPROVED", oldValues, snapshot(saved));
+        return CampaignDto.from(saved);
+    }
+
+    @Transactional
+    public CampaignDto rejectCampaign(LeadFlowUserDetails actor, Long id, String reason) {
+        return reviewWithFeedback(actor, id, reason, CampaignStatus.REJECTED, "CAMPAIGN_REJECTED");
+    }
+
+    @Transactional
+    public CampaignDto requestChanges(LeadFlowUserDetails actor, Long id, String reason) {
+        return reviewWithFeedback(actor, id, reason, CampaignStatus.REQUESTED_CHANGES, "CAMPAIGN_CHANGES_REQUESTED");
+    }
+
+    @Transactional
+    public CampaignDto activateCampaign(LeadFlowUserDetails actor, Long id) {
+        Campaign campaign = findCampaignOrThrow(id);
+        requireOwnerOrMarketingManager(actor, campaign);
+        requireStatus(campaign, CampaignStatus.APPROVED, CampaignStatus.ACTIVE);
+
+        if (LocalDate.now().isBefore(campaign.getStartDate())) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST,
+                    "CAMPAIGN_NOT_READY_TO_ACTIVATE",
+                    "Campaign cannot be activated before its start date"
+            );
+        }
+
+        Map<String, Object> oldValues = snapshot(campaign);
+        campaign.setStatus(CampaignStatus.ACTIVE);
+        campaign.setActivatedAt(Instant.now());
+
+        Campaign saved = campaignRepository.save(campaign);
+        auditService.record(actor.getId(), "CAMPAIGN", saved.getId(), "CAMPAIGN_ACTIVATED", oldValues, snapshot(saved));
+        return CampaignDto.from(saved);
+    }
+
+    @Transactional
+    public CampaignDto cancelCampaign(LeadFlowUserDetails actor, Long id) {
+        Campaign campaign = findCampaignOrThrow(id);
+        requireOwnerOrMarketingManager(actor, campaign);
+        if (campaign.getStatus() != CampaignStatus.APPROVED && campaign.getStatus() != CampaignStatus.ACTIVE) {
+            throw invalidTransition(campaign.getStatus(), CampaignStatus.CANCELLED);
+        }
+
+        Map<String, Object> oldValues = snapshot(campaign);
+        campaign.setStatus(CampaignStatus.CANCELLED);
+
+        Campaign saved = campaignRepository.save(campaign);
+        auditService.record(actor.getId(), "CAMPAIGN", saved.getId(), "CAMPAIGN_CANCELLED", oldValues, snapshot(saved));
+        return CampaignDto.from(saved);
+    }
+
+    private CampaignDto reviewWithFeedback(
+            LeadFlowUserDetails actor,
+            Long id,
+            String reason,
+            CampaignStatus targetStatus,
+            String auditAction
+    ) {
+        Campaign campaign = findCampaignOrThrow(id);
+        ownershipService.requireCampaignApprovalAccess(actor, campaign.getCreatedBy().getId());
+        requireStatus(campaign, CampaignStatus.PENDING_APPROVAL, targetStatus);
+
+        String trimmedReason = trimNullable(reason);
+        if (trimmedReason == null) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "REASON_REQUIRED", "A non-empty reason is required");
+        }
+
+        Map<String, Object> oldValues = snapshot(campaign);
+        campaign.setStatus(targetStatus);
+        campaign.setRejectionReason(trimmedReason);
+
+        Campaign saved = campaignRepository.save(campaign);
+        auditService.record(actor.getId(), "CAMPAIGN", saved.getId(), auditAction, oldValues, snapshot(saved));
+        return CampaignDto.from(saved);
+    }
+
+    private void requireOwnerOrMarketingManager(LeadFlowUserDetails actor, Campaign campaign) {
+        if (actor.getRole() == com.leadflow.user.Role.MARKETING_MANAGER) {
+            return;
+        }
+        ownershipService.requireCampaignEditAccess(actor, campaign.getCreatedBy().getId());
+    }
+
+    private void requireStatus(Campaign campaign, CampaignStatus expected, CampaignStatus target) {
+        if (campaign.getStatus() != expected) {
+            throw invalidTransition(campaign.getStatus(), target);
+        }
+    }
+
+    private BusinessException invalidTransition(CampaignStatus current, CampaignStatus target) {
+        return new BusinessException(
+                HttpStatus.BAD_REQUEST,
+                "INVALID_CAMPAIGN_TRANSITION",
+                "Cannot transition campaign from " + current + " to " + target
+        );
     }
 
     private Campaign findCampaignOrThrow(Long id) {

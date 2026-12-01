@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  activateCampaignApi,
+  approveCampaignApi,
+  cancelCampaignApi,
   createCampaignApi,
   fetchCampaignByIdApi,
   fetchCampaignsApi,
   fetchProductsApi,
+  rejectCampaignApi,
+  requestCampaignChangesApi,
+  submitCampaignApi,
   updateCampaignApi,
 } from '../../api/campaignsApi';
 import AlertBanner from '../../components/AlertBanner';
@@ -159,6 +165,36 @@ export default function CampaignsPage() {
     setSelectedCampaign(null);
   };
 
+  const handleWorkflowAction = async (action, campaignId, reason) => {
+    setFeedback(null);
+    try {
+      let updated;
+      if (action === 'submit') {
+        updated = await submitCampaignApi(campaignId);
+      } else if (action === 'approve') {
+        updated = await approveCampaignApi(campaignId);
+      } else if (action === 'reject') {
+        updated = await rejectCampaignApi(campaignId, reason);
+      } else if (action === 'request-changes') {
+        updated = await requestCampaignChangesApi(campaignId, reason);
+      } else if (action === 'activate') {
+        updated = await activateCampaignApi(campaignId);
+      } else if (action === 'cancel') {
+        updated = await cancelCampaignApi(campaignId);
+      }
+      if (updated) {
+        setSelectedCampaign(updated);
+        setFeedback({
+          variant: 'success',
+          text: `Campaign ${updated.campaignCode} is now ${updated.status}.`,
+        });
+        await loadCampaigns();
+      }
+    } catch (err) {
+      setFeedback({ variant: 'error', text: getErrorMessage(err, 'Failed to update campaign status.') });
+    }
+  };
+
   const columns = [
     { key: 'campaignCode', header: 'Code' },
     { key: 'name', header: 'Name' },
@@ -285,9 +321,11 @@ export default function CampaignsPage() {
       {!detailLoading && selectedCampaign && (
         <CampaignDetailPanel
           campaign={selectedCampaign}
+          currentUser={user}
           canEdit={isCampaignManager && selectedCampaign.createdById === user?.id}
           onEdit={handleStartEdit}
           onClose={() => setSelectedCampaign(null)}
+          onWorkflowAction={handleWorkflowAction}
         />
       )}
 
