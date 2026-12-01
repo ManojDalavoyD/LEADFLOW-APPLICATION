@@ -1,0 +1,13 @@
+import httpClient from './httpClient';
+
+export async function resolveCampaignLinkApi(token) {
+  const response = await httpClient.get('/api/public/campaigns/resolve', {
+    params: { token },
+  });
+  return response.data;
+}
+
+export async function submitCampaignResponseApi(payload) {
+  const response = await httpClient.post('/api/public/campaigns/respond', payload);
+  return response.data;
+}
