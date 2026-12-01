@@ -17,6 +17,8 @@ app:
   jwt:
     secret: test-only-jwt-signing-secret-key-at-least-32-bytes
     expiration-seconds: 3600
+  frontend:
+    url: http://localhost:5173
   storage:
     provider: local
     local-dir: target/test-storage
