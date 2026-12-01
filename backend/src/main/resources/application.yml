@@ -8,8 +8,7 @@ spring:
     hibernate:
       ddl-auto: validate
   flyway:
-    # Enabled once Flyway SQL migrations are added in LF-104
-    enabled: ${FLYWAY_ENABLED:false}
+    enabled: ${FLYWAY_ENABLED:true}
     locations: classpath:db/migration
 
 server:
