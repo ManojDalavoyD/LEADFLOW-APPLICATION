@@ -15,3 +15,27 @@ export const ROLE_HOME_ROUTES = {
 };
 
 export const PRODUCTS = ['HEALTH', 'MOTOR', 'LIFE'];
+
+export const CAMPAIGN_STATUSES = [
+  'DRAFT',
+  'PENDING_APPROVAL',
+  'REQUESTED_CHANGES',
+  'APPROVED',
+  'REJECTED',
+  'ACTIVE',
+  'COMPLETED',
+  'CANCELLED',
+];
+
+export const EDITABLE_CAMPAIGN_STATUSES = ['DRAFT', 'REQUESTED_CHANGES'];
+
+export const CAMPAIGN_STATUS_VARIANTS = {
+  DRAFT: 'neutral',
+  PENDING_APPROVAL: 'warning',
+  REQUESTED_CHANGES: 'warning',
+  APPROVED: 'info',
+  REJECTED: 'danger',
+  ACTIVE: 'success',
+  COMPLETED: 'info',
+  CANCELLED: 'danger',
+};

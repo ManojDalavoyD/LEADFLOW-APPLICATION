@@ -12,6 +12,14 @@ vi.mock('../../api/authApi', () => ({
   changePasswordApi: vi.fn(),
 }));
 
+vi.mock('../../api/campaignsApi', () => ({
+  fetchProductsApi: vi.fn().mockResolvedValue([]),
+  fetchCampaignsApi: vi.fn().mockResolvedValue({ items: [], page: 0, totalPages: 0, totalItems: 0 }),
+  fetchCampaignByIdApi: vi.fn(),
+  createCampaignApi: vi.fn(),
+  updateCampaignApi: vi.fn(),
+}));
+
 vi.mock('../../api/healthApi', () => ({
   fetchBackendHealth: vi.fn().mockResolvedValue({ status: 'UP' }),
 }));
@@ -63,8 +71,8 @@ describe('LoginPage', () => {
 
   it.each([
     ['ADMIN', 'Admin Workspace', 'Admin Dashboard', 3],
-    ['MARKETING_MANAGER', 'Marketing Manager Workspace', 'Marketing Dashboard', 3],
-    ['CAMPAIGN_MANAGER', 'Campaign Manager Workspace', 'Campaigns', 2],
+    ['MARKETING_MANAGER', 'Marketing Manager Workspace', 'Marketing Dashboard', 4],
+    ['CAMPAIGN_MANAGER', 'Campaign Management', 'Campaigns', 2],
     ['SALES_AGENT', 'Sales Agent Workspace', 'My Leads', 2],
     ['UNDERWRITER', 'Underwriter Workspace', 'Underwriting Queue', 2],
   ])('redirects %s to its role workspace and shows only its nav links', async (role, expectedHeading, expectedNav, expectedLinkCount) => {
