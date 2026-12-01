@@ -1,6 +1,7 @@
+import { useState } from 'react';
 import AlertBanner from './AlertBanner';
 import StatusBadge from './StatusBadge';
-import { CAMPAIGN_STATUS_VARIANTS, EDITABLE_CAMPAIGN_STATUSES } from '../types/constants';
+import { CAMPAIGN_STATUS_VARIANTS, EDITABLE_CAMPAIGN_STATUSES, ROLES } from '../types/constants';
 
 function formatDateTime(value) {
   if (!value) {
@@ -59,13 +60,57 @@ function buildStatusHistory(campaign) {
   return events;
 }
 
-export default function CampaignDetailPanel({ campaign, canEdit, onEdit, onClose }) {
+export default function CampaignDetailPanel({
+  campaign,
+  currentUser,
+  canEdit,
+  onEdit,
+  onClose,
+  onWorkflowAction,
+}) {
+  const [decisionMode, setDecisionMode] = useState(null); // 'reject' | 'request-changes'
+  const [reason, setReason] = useState('');
+  const [reasonError, setReasonError] = useState('');
+  const [actionBusy, setActionBusy] = useState(false);
+
   if (!campaign) {
     return null;
   }
 
   const isEditable = EDITABLE_CAMPAIGN_STATUSES.includes(campaign.status);
+  const isOwner = currentUser?.id === campaign.createdById;
+  const isMarketingManager = currentUser?.role === ROLES.MARKETING_MANAGER;
+  const canReview = isMarketingManager && !isOwner && campaign.status === 'PENDING_APPROVAL';
+  const canSubmit = canEdit && isEditable;
+  const canActivate = (canEdit || isMarketingManager) && campaign.status === 'APPROVED';
+  const canCancel =
+    (canEdit || isMarketingManager) &&
+    (campaign.status === 'APPROVED' || campaign.status === 'ACTIVE');
   const statusHistory = buildStatusHistory(campaign);
+
+  const runAction = async (action, payload) => {
+    if (!onWorkflowAction) {
+      return;
+    }
+    setActionBusy(true);
+    try {
+      await onWorkflowAction(action, campaign.id, payload);
+      setDecisionMode(null);
+      setReason('');
+      setReasonError('');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleDecisionSubmit = async (event) => {
+    event.preventDefault();
+    if (!reason.trim()) {
+      setReasonError('Reason is required.');
+      return;
+    }
+    await runAction(decisionMode, reason.trim());
+  };
 
   return (
     <section className="lf-card" aria-label="Campaign Details">
@@ -92,10 +137,74 @@ export default function CampaignDetailPanel({ campaign, canEdit, onEdit, onClose
           </p>
         </div>
 
-        <div style={{ display: 'flex', gap: '0.5rem' }}>
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
           {canEdit && isEditable && (
             <button type="button" className="lf-btn lf-btn-primary" onClick={() => onEdit(campaign)}>
               Edit Campaign
+            </button>
+          )}
+          {canSubmit && onWorkflowAction && (
+            <button
+              type="button"
+              className="lf-btn lf-btn-primary"
+              disabled={actionBusy}
+              onClick={() => runAction('submit')}
+            >
+              Submit for Approval
+            </button>
+          )}
+          {canReview && onWorkflowAction && (
+            <>
+              <button
+                type="button"
+                className="lf-btn lf-btn-primary"
+                disabled={actionBusy}
+                onClick={() => runAction('approve')}
+              >
+                Approve
+              </button>
+              <button
+                type="button"
+                className="lf-btn lf-btn-secondary"
+                disabled={actionBusy}
+                onClick={() => {
+                  setDecisionMode('request-changes');
+                  setReasonError('');
+                }}
+              >
+                Request Changes
+              </button>
+              <button
+                type="button"
+                className="lf-btn lf-btn-danger"
+                disabled={actionBusy}
+                onClick={() => {
+                  setDecisionMode('reject');
+                  setReasonError('');
+                }}
+              >
+                Reject
+              </button>
+            </>
+          )}
+          {canActivate && onWorkflowAction && (
+            <button
+              type="button"
+              className="lf-btn lf-btn-primary"
+              disabled={actionBusy}
+              onClick={() => runAction('activate')}
+            >
+              Activate
+            </button>
+          )}
+          {canCancel && onWorkflowAction && (
+            <button
+              type="button"
+              className="lf-btn lf-btn-danger"
+              disabled={actionBusy}
+              onClick={() => runAction('cancel')}
+            >
+              Cancel Campaign
             </button>
           )}
           <button type="button" className="lf-btn lf-btn-secondary" onClick={onClose}>
@@ -103,6 +212,51 @@ export default function CampaignDetailPanel({ campaign, canEdit, onEdit, onClose
           </button>
         </div>
       </div>
+
+      {decisionMode && (
+        <form
+          onSubmit={handleDecisionSubmit}
+          className="lf-card"
+          style={{ marginBottom: '1rem', backgroundColor: 'var(--bg-ivory)' }}
+          aria-label="Approval Decision Form"
+        >
+          <div className="lf-field">
+            <label htmlFor="decision-reason" className="lf-label">
+              {decisionMode === 'reject' ? 'Rejection Reason' : 'Requested Changes'}
+            </label>
+            <textarea
+              id="decision-reason"
+              rows={2}
+              className="lf-input"
+              placeholder="Provide mandatory feedback for the Campaign Manager"
+              value={reason}
+              onChange={(e) => {
+                setReason(e.target.value);
+                if (reasonError) {
+                  setReasonError('');
+                }
+              }}
+            />
+            {reasonError && <span className="lf-field-error">{reasonError}</span>}
+          </div>
+          <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end', marginTop: '0.75rem' }}>
+            <button
+              type="button"
+              className="lf-btn lf-btn-secondary"
+              onClick={() => {
+                setDecisionMode(null);
+                setReason('');
+                setReasonError('');
+              }}
+            >
+              Cancel
+            </button>
+            <button type="submit" className="lf-btn lf-btn-primary" disabled={actionBusy}>
+              {decisionMode === 'reject' ? 'Confirm Reject' : 'Confirm Request Changes'}
+            </button>
+          </div>
+        </form>
+      )}
 
       {(campaign.rejectionReason ||
         campaign.status === 'REJECTED' ||

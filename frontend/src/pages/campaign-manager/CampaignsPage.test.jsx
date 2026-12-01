@@ -19,6 +19,12 @@ vi.mock('../../api/campaignsApi', () => ({
   fetchCampaignByIdApi: vi.fn(),
   createCampaignApi: vi.fn(),
   updateCampaignApi: vi.fn(),
+  submitCampaignApi: vi.fn(),
+  approveCampaignApi: vi.fn(),
+  rejectCampaignApi: vi.fn(),
+  requestCampaignChangesApi: vi.fn(),
+  activateCampaignApi: vi.fn(),
+  cancelCampaignApi: vi.fn(),
 }));
 
 describe('CampaignsPage', () => {
@@ -193,5 +199,75 @@ describe('CampaignsPage', () => {
 
     expect(await screen.findByText('No campaigns found matching your filters.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'New Campaign' })).not.toBeInTheDocument();
+  });
+
+  it('allows Marketing Manager to reject with mandatory reason validation', async () => {
+    const user = userEvent.setup();
+    window.sessionStorage.setItem('leadflow_session_token', 'mm-jwt');
+    authApi.fetchCurrentUserApi.mockResolvedValue({
+      id: 2,
+      fullName: 'Maya MM',
+      email: 'mm@leadflow.local',
+      role: 'MARKETING_MANAGER',
+      active: true,
+    });
+
+    const pendingCampaign = {
+      id: 201,
+      campaignCode: 'LF-HLT-2026-201',
+      name: 'Pending Health Drive',
+      description: 'Needs review',
+      productCode: 'HEALTH',
+      productName: 'Health Shield Insurance',
+      budget: 80000,
+      startDate: '2026-06-01',
+      endDate: '2026-06-30',
+      status: 'PENDING_APPROVAL',
+      createdById: 10,
+      createdByName: 'Rohan CM',
+      approvedById: null,
+      approvedByName: null,
+      approvedAt: null,
+      rejectionReason: null,
+      activatedAt: null,
+      completedAt: null,
+      createdAt: '2026-05-01T10:00:00Z',
+      updatedAt: '2026-05-01T10:00:00Z',
+    };
+
+    campaignsApi.fetchCampaignsApi.mockResolvedValue({
+      items: [pendingCampaign],
+      page: 0,
+      size: 10,
+      totalItems: 1,
+      totalPages: 1,
+    });
+    campaignsApi.fetchCampaignByIdApi.mockResolvedValue(pendingCampaign);
+    campaignsApi.rejectCampaignApi.mockResolvedValue({
+      ...pendingCampaign,
+      status: 'REJECTED',
+      rejectionReason: 'Budget exceeds Q2 cap',
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/marketing/campaigns']}>
+        <AuthProvider>
+          <AppRouter />
+        </AuthProvider>
+      </MemoryRouter>
+    );
+
+    await user.click(await screen.findByRole('button', { name: 'View' }));
+    await user.click(await screen.findByRole('button', { name: 'Reject' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm Reject' }));
+
+    expect(await screen.findByText('Reason is required.')).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('Rejection Reason'), 'Budget exceeds Q2 cap');
+    await user.click(screen.getByRole('button', { name: 'Confirm Reject' }));
+
+    await waitFor(() => {
+      expect(campaignsApi.rejectCampaignApi).toHaveBeenCalledWith(201, 'Budget exceeds Q2 cap');
+    });
   });
 });
