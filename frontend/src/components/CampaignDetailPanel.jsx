@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import AlertBanner from './AlertBanner';
+import CampaignImportPanel from './CampaignImportPanel';
 import StatusBadge from './StatusBadge';
 import { CAMPAIGN_STATUS_VARIANTS, EDITABLE_CAMPAIGN_STATUSES, ROLES } from '../types/constants';
 
@@ -317,6 +318,8 @@ export default function CampaignDetailPanel({
           ))}
         </ul>
       </div>
+
+      <CampaignImportPanel campaignId={campaign.id} canUpload={canEdit} />
     </section>
   );
 }

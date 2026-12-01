@@ -54,3 +54,30 @@ export async function cancelCampaignApi(id) {
   const response = await httpClient.post(`/api/campaigns/${id}/cancel`);
   return response.data;
 }
+
+export async function uploadCampaignCsvApi(campaignId, file) {
+  const formData = new FormData();
+  formData.append('file', file);
+  const response = await httpClient.post(`/api/campaigns/${campaignId}/imports`, formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return response.data;
+}
+
+export async function fetchCampaignImportsApi(campaignId) {
+  const response = await httpClient.get(`/api/campaigns/${campaignId}/imports`);
+  return response.data;
+}
+
+export async function fetchImportReportApi(importId) {
+  const response = await httpClient.get(`/api/imports/${importId}/report`);
+  return response.data;
+}
+
+export async function downloadImportReportCsvApi(importId, rejectedOnly = false) {
+  const path = rejectedOnly
+    ? `/api/imports/${importId}/report/rejected/download`
+    : `/api/imports/${importId}/report/download`;
+  const response = await httpClient.get(path, { responseType: 'blob' });
+  return response.data;
+}
