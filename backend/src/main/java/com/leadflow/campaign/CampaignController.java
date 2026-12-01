@@ -126,4 +126,13 @@ public class CampaignController {
     ) {
         return ResponseEntity.ok(campaignService.cancelCampaign(actor, id));
     }
+
+    @PostMapping("/{id}/complete")
+    @PreAuthorize("hasAnyRole('CAMPAIGN_MANAGER', 'MARKETING_MANAGER')")
+    public ResponseEntity<CampaignDto> completeCampaign(
+            @AuthenticationPrincipal LeadFlowUserDetails actor,
+            @PathVariable Long id
+    ) {
+        return ResponseEntity.ok(campaignService.completeCampaign(actor, id));
+    }
 }

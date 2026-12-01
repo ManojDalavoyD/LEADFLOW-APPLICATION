@@ -151,11 +151,17 @@ class CampaignApprovalIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ACTIVE"));
 
-        // Cancel -> CANCELLED
+        // Complete -> COMPLETED
+        mockMvc.perform(post("/api/campaigns/" + campaignId + "/complete")
+                        .header("Authorization", "Bearer " + cmToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COMPLETED"));
+
+        // Terminal COMPLETED -> CANCELLED is rejected
         mockMvc.perform(post("/api/campaigns/" + campaignId + "/cancel")
                         .header("Authorization", "Bearer " + mmToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("CANCELLED"));
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_CAMPAIGN_TRANSITION"));
 
         assertThat(auditLogRepository.findAll())
                 .extracting(log -> log.getAction())
@@ -164,7 +170,7 @@ class CampaignApprovalIntegrationTest {
                         "CAMPAIGN_CHANGES_REQUESTED",
                         "CAMPAIGN_APPROVED",
                         "CAMPAIGN_ACTIVATED",
-                        "CAMPAIGN_CANCELLED"
+                        "CAMPAIGN_COMPLETED"
                 );
     }
 
