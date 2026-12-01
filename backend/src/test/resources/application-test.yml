@@ -14,3 +14,8 @@ app:
   jwt:
     secret: test-only-jwt-signing-secret-key-at-least-32-bytes
     expiration-seconds: 3600
+  storage:
+    provider: local
+    local-dir: target/test-storage
+  import:
+    max-file-bytes: 5242880
