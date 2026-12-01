@@ -1,21 +1,60 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from '../auth/AuthContext';
 import AppLayout from '../layouts/AppLayout';
 import AppRouter from './AppRouter';
+import * as authApi from '../api/authApi';
 
-describe('AppRouter and AppLayout', () => {
-  it('renders login stub and 404 fallback routes', () => {
+vi.mock('../api/authApi', () => ({
+  loginApi: vi.fn(),
+  fetchCurrentUserApi: vi.fn(),
+  changePasswordApi: vi.fn(),
+}));
+
+vi.mock('../api/healthApi', () => ({
+  fetchBackendHealth: vi.fn().mockResolvedValue({ status: 'UP' }),
+}));
+
+describe('AppRouter and ProtectedRoute', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('redirects unauthenticated protected route access to /login', async () => {
     render(
-      <MemoryRouter initialEntries={['/login']}>
+      <MemoryRouter initialEntries={['/admin']}>
         <AuthProvider>
           <AppRouter />
         </AuthProvider>
       </MemoryRouter>
     );
-    expect(screen.getByText('Employee Sign In')).toBeInTheDocument();
 
+    expect(await screen.findByText('Employee Sign In')).toBeInTheDocument();
+  });
+
+  it('redirects authenticated user away from unauthorized role route', async () => {
+    window.sessionStorage.setItem('leadflow_session_token', 'agent-jwt');
+    authApi.fetchCurrentUserApi.mockResolvedValueOnce({
+      id: 5,
+      fullName: 'Agent One',
+      email: 'agent1@leadflow.local',
+      role: 'SALES_AGENT',
+      active: true,
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/admin']}>
+        <AuthProvider>
+          <AppRouter />
+        </AuthProvider>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Sales Agent Workspace')).toBeInTheDocument();
+  });
+
+  it('renders 404 page and CRM AppLayout with Navy Sidebar and Header', () => {
     render(
       <MemoryRouter initialEntries={['/unknown-route']}>
         <AuthProvider>
@@ -24,9 +63,7 @@ describe('AppRouter and AppLayout', () => {
       </MemoryRouter>
     );
     expect(screen.getByText('Page Not Found')).toBeInTheDocument();
-  });
 
-  it('renders CRM AppLayout with Navy Sidebar and Header', () => {
     render(
       <MemoryRouter initialEntries={['/admin']}>
         <AuthProvider>
