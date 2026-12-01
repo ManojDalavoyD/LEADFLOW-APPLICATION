@@ -1,0 +1,239 @@
+package com.leadflow.response;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.leadflow.campaign.Campaign;
+import com.leadflow.campaign.CampaignRepository;
+import com.leadflow.campaign.CampaignStatus;
+import com.leadflow.common.BusinessException;
+import com.leadflow.contact.Contact;
+import com.leadflow.contact.ContactRepository;
+import com.leadflow.email.CampaignEventRepository;
+import com.leadflow.email.CampaignEventType;
+import com.leadflow.email.EmailMessageRepository;
+import com.leadflow.product.Product;
+import com.leadflow.product.ProductCode;
+import com.leadflow.product.ProductRepository;
+import com.leadflow.recipient.CampaignRecipient;
+import com.leadflow.recipient.CampaignRecipientRepository;
+import com.leadflow.recipient.RecipientActionTokenRepository;
+import com.leadflow.recipient.RecipientStatus;
+import com.leadflow.recipient.RecipientTokenService;
+import com.leadflow.user.Role;
+import com.leadflow.user.User;
+import com.leadflow.user.UserRepository;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class PublicResponseControllerIntegrationTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private CampaignRepository campaignRepository;
+
+    @Autowired
+    private ProductRepository productRepository;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private ContactRepository contactRepository;
+
+    @Autowired
+    private CampaignRecipientRepository recipientRepository;
+
+    @Autowired
+    private CampaignResponseRepository responseRepository;
+
+    @Autowired
+    private CampaignEventRepository campaignEventRepository;
+
+    @Autowired
+    private EmailMessageRepository emailMessageRepository;
+
+    @Autowired
+    private RecipientActionTokenRepository actionTokenRepository;
+
+    @Autowired
+    private RecipientTokenService tokenService;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    private Campaign campaign;
+    private CampaignRecipient recipient;
+    private String rawToken;
+
+    @BeforeEach
+    void setUp() {
+        responseRepository.deleteAll();
+        campaignEventRepository.deleteAll();
+        emailMessageRepository.deleteAll();
+        actionTokenRepository.deleteAll();
+        recipientRepository.deleteAll();
+        contactRepository.deleteAll();
+        campaignRepository.deleteAll();
+        productRepository.deleteAll();
+        userRepository.deleteAll();
+
+        User owner = new User();
+        owner.setFullName("Owner CM");
+        owner.setEmail("cm@leadflow.test");
+        owner.setPasswordHash(passwordEncoder.encode("Password@123"));
+        owner.setRole(Role.CAMPAIGN_MANAGER);
+        owner.setActive(true);
+        owner = userRepository.save(owner);
+
+        Product health = new Product();
+        health.setProductCode(ProductCode.HEALTH);
+        health.setProductName("Health Shield Insurance");
+        health.setActive(true);
+        productRepository.save(health);
+
+        campaign = new Campaign();
+        campaign.setCampaignCode("LF-HLT-2026-507");
+        campaign.setName("Public Response Campaign");
+        campaign.setDescription("Family health protection");
+        campaign.setProduct(health);
+        campaign.setBudget(new BigDecimal("75000.00"));
+        campaign.setStartDate(LocalDate.now());
+        campaign.setEndDate(LocalDate.now().plusDays(15));
+        campaign.setStatus(CampaignStatus.ACTIVE);
+        campaign.setCreatedBy(owner);
+        campaign = campaignRepository.save(campaign);
+
+        Contact contact = new Contact();
+        contact.setFullName("Asha Nair");
+        contact.setEmail("asha@example.com");
+        contact.setNormalizedEmail("asha@example.com");
+        contact.setPhone("+919876501001");
+        contact.setNormalizedPhone("+919876501001");
+        contact.setAge(32);
+        contact.setStateCode("KA");
+        contact.setPostalCode("560001");
+        contact = contactRepository.save(contact);
+
+        recipient = new CampaignRecipient();
+        recipient.setCampaign(campaign);
+        recipient.setContact(contact);
+        recipient.setTokenHash("placeholder");
+        recipient.setStatus(RecipientStatus.SENT);
+        recipient.setEmailAddressSnapshot("asha@example.com");
+        recipient.setTokenExpiresAt(Instant.now().plus(7, ChronoUnit.DAYS));
+        recipient = recipientRepository.save(recipient);
+
+        rawToken = tokenService.issueResponseToken(recipient, Instant.now().plus(7, ChronoUnit.DAYS));
+    }
+
+    @Test
+    void resolveTracksClickWithoutResponseAndRespondIsIdempotentWithMandatoryConsent() throws Exception {
+        // Resolve without employee JWT
+        mockMvc.perform(get("/api/public/campaigns/resolve").param("token", rawToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.campaignCode").value("LF-HLT-2026-507"))
+                .andExpect(jsonPath("$.productCode").value("HEALTH"))
+                .andExpect(jsonPath("$.alreadyResponded").value(false));
+
+        CampaignRecipient afterClick = recipientRepository.findById(recipient.getId()).orElseThrow();
+        assertThat(afterClick.getFirstClickedAt()).isNotNull();
+        assertThat(afterClick.getStatus()).isEqualTo(RecipientStatus.SENT);
+        assertThat(campaignEventRepository.countByCampaignIdAndEventType(
+                campaign.getId(), CampaignEventType.LINK_CLICKED)).isEqualTo(1);
+        assertThat(responseRepository.count()).isZero();
+
+        // Missing consent rejected
+        mockMvc.perform(post("/api/public/campaigns/respond")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "token": "%s",
+                                  "fullName": "Asha Nair",
+                                  "email": "asha@example.com",
+                                  "phone": "9876501001",
+                                  "age": 32,
+                                  "coverageAmount": 500000,
+                                  "consentGiven": false
+                                }
+                                """.formatted(rawToken)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("CONSENT_REQUIRED"));
+
+        // Valid consented response
+        mockMvc.perform(post("/api/public/campaigns/respond")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "token": "%s",
+                                  "fullName": "Asha Nair",
+                                  "email": "asha@example.com",
+                                  "phone": "9876501001",
+                                  "age": 32,
+                                  "coverageAmount": 500000,
+                                  "consentGiven": true
+                                }
+                                """.formatted(rawToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.alreadyResponded").value(false));
+
+        assertThat(responseRepository.count()).isEqualTo(1);
+        assertThat(recipientRepository.findById(recipient.getId()).orElseThrow().getStatus())
+                .isEqualTo(RecipientStatus.RESPONDED);
+        assertThat(campaignEventRepository.countByCampaignIdAndEventType(
+                campaign.getId(), CampaignEventType.FORM_SUBMITTED)).isEqualTo(1);
+
+        // Repeat submission is idempotent
+        mockMvc.perform(post("/api/public/campaigns/respond")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "token": "%s",
+                                  "fullName": "Asha Nair",
+                                  "email": "asha@example.com",
+                                  "phone": "9876501001",
+                                  "age": 32,
+                                  "coverageAmount": 500000,
+                                  "consentGiven": true
+                                }
+                                """.formatted(rawToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.alreadyResponded").value(true));
+
+        assertThat(responseRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    void returnsSafeErrorsForInvalidTokenAndEnforcesRateLimiting() throws Exception {
+        mockMvc.perform(get("/api/public/campaigns/resolve").param("token", "unknown-token"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("INVALID_TOKEN"));
+
+        PublicRateLimiter limiter = new PublicRateLimiter(2, 60);
+        limiter.checkLimit("10.0.0.1");
+        limiter.checkLimit("10.0.0.1");
+        assertThatThrownBy(() -> limiter.checkLimit("10.0.0.1"))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getCode()).isEqualTo("RATE_LIMIT_EXCEEDED"));
+    }
+}
