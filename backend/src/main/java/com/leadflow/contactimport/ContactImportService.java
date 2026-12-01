@@ -12,6 +12,7 @@ import com.leadflow.contact.ContactRepository;
 import com.leadflow.recipient.CampaignRecipient;
 import com.leadflow.recipient.CampaignRecipientRepository;
 import com.leadflow.recipient.RecipientStatus;
+import com.leadflow.recipient.RecipientTokenService;
 import com.leadflow.security.LeadFlowUserDetails;
 import com.leadflow.security.OwnershipService;
 import com.leadflow.storage.StorageService;
@@ -69,12 +70,11 @@ public class ContactImportService {
             "text/plain"
     );
 
-    private static final SecureRandom TOKEN_RANDOM = new SecureRandom();
-
     private final CampaignRepository campaignRepository;
     private final ContactImportRepository contactImportRepository;
     private final ContactRepository contactRepository;
     private final CampaignRecipientRepository campaignRecipientRepository;
+    private final RecipientTokenService recipientTokenService;
     private final UserRepository userRepository;
     private final OwnershipService ownershipService;
     private final StorageService storageService;
@@ -87,6 +87,7 @@ public class ContactImportService {
             ContactImportRepository contactImportRepository,
             ContactRepository contactRepository,
             CampaignRecipientRepository campaignRecipientRepository,
+            RecipientTokenService recipientTokenService,
             UserRepository userRepository,
             OwnershipService ownershipService,
             StorageService storageService,
@@ -98,6 +99,7 @@ public class ContactImportService {
         this.contactImportRepository = contactImportRepository;
         this.contactRepository = contactRepository;
         this.campaignRecipientRepository = campaignRecipientRepository;
+        this.recipientTokenService = recipientTokenService;
         this.userRepository = userRepository;
         this.ownershipService = ownershipService;
         this.storageService = storageService;
@@ -203,7 +205,7 @@ public class ContactImportService {
                 CampaignRecipient recipient = new CampaignRecipient();
                 recipient.setCampaign(campaign);
                 recipient.setContact(savedContact);
-                recipient.setTokenHash(generateTokenHash());
+                recipient.setTokenHash(recipientTokenService.generateToken().tokenHash());
                 recipient.setStatus(RecipientStatus.PENDING);
                 recipient.setEmailAddressSnapshot(savedContact.getNormalizedEmail());
                 recipient.setTokenExpiresAt(campaign.getEndDate().plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant());
@@ -482,16 +484,5 @@ public class ContactImportService {
 
     private String stringValue(Object value) {
         return value == null ? "" : String.valueOf(value);
-    }
-
-    private String generateTokenHash() {
-        byte[] raw = new byte[32];
-        TOKEN_RANDOM.nextBytes(raw);
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(raw);
-            return HexFormat.of().formatHex(digest);
-        } catch (NoSuchAlgorithmException ex) {
-            throw new IllegalStateException("SHA-256 unavailable", ex);
-        }
     }
 }
