@@ -1,0 +1,17 @@
+export const ROLES = {
+  ADMIN: 'ADMIN',
+  MARKETING_MANAGER: 'MARKETING_MANAGER',
+  CAMPAIGN_MANAGER: 'CAMPAIGN_MANAGER',
+  SALES_AGENT: 'SALES_AGENT',
+  UNDERWRITER: 'UNDERWRITER',
+};
+
+export const ROLE_HOME_ROUTES = {
+  [ROLES.ADMIN]: '/admin',
+  [ROLES.MARKETING_MANAGER]: '/marketing',
+  [ROLES.CAMPAIGN_MANAGER]: '/campaigns',
+  [ROLES.SALES_AGENT]: '/sales',
+  [ROLES.UNDERWRITER]: '/underwriting',
+};
+
+export const PRODUCTS = ['HEALTH', 'MOTOR', 'LIFE'];
