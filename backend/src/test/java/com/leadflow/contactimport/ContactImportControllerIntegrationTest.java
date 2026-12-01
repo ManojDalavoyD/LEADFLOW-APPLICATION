@@ -191,6 +191,37 @@ class ContactImportControllerIntegrationTest {
                 .andExpect(jsonPath("$.code").value("MALFORMED_CSV"));
     }
 
+    @Test
+    void recordsRowLevelValidationErrorsWithoutFailingValidRows() throws Exception {
+        String token = jwtService.generateToken(ownerCm);
+        String csvContent = """
+                full_name,email,phone,age,state,postal_code
+                Aarav Sharma,aarav@example.com,+91 9876501001,31,KA,560001
+                Bad Row,not-an-email,12345,15,ZZ,5600
+                """;
+
+        MockMultipartFile file = new MockMultipartFile(
+                "file",
+                "mixed.csv",
+                "text/csv",
+                csvContent.getBytes(StandardCharsets.UTF_8)
+        );
+
+        MvcResult result = mockMvc.perform(multipart("/api/campaigns/" + campaign.getId() + "/imports")
+                        .file(file)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.totalRows").value(2))
+                .andExpect(jsonPath("$.acceptedCount").value(1))
+                .andExpect(jsonPath("$.rejectedCount").value(1))
+                .andExpect(jsonPath("$.validationReport.errors[0].rowNumber").value(3))
+                .andExpect(jsonPath("$.validationReport.errors[0].errorCode").value("INVALID_EMAIL"))
+                .andReturn();
+
+        String storedKey = objectMapper.readTree(result.getResponse().getContentAsString()).get("storedFileKey").asText();
+        storageService.delete(storedKey);
+    }
+
     private User saveUser(String fullName, String email, Role role) {
         User user = new User();
         user.setFullName(fullName);
