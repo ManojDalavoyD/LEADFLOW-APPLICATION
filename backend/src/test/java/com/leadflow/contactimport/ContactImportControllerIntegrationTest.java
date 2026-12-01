@@ -1,0 +1,203 @@
+package com.leadflow.contactimport;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.leadflow.audit.AuditLogRepository;
+import com.leadflow.campaign.Campaign;
+import com.leadflow.campaign.CampaignRepository;
+import com.leadflow.campaign.CampaignStatus;
+import com.leadflow.product.Product;
+import com.leadflow.product.ProductCode;
+import com.leadflow.product.ProductRepository;
+import com.leadflow.security.JwtService;
+import com.leadflow.storage.StorageService;
+import com.leadflow.user.Role;
+import com.leadflow.user.User;
+import com.leadflow.user.UserRepository;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class ContactImportControllerIntegrationTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private ContactImportRepository contactImportRepository;
+
+    @Autowired
+    private CampaignRepository campaignRepository;
+
+    @Autowired
+    private ProductRepository productRepository;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private AuditLogRepository auditLogRepository;
+
+    @Autowired
+    private StorageService storageService;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private JwtService jwtService;
+
+    private User ownerCm;
+    private User otherCm;
+    private Campaign campaign;
+
+    @BeforeEach
+    void setUp() {
+        auditLogRepository.deleteAll();
+        contactImportRepository.deleteAll();
+        campaignRepository.deleteAll();
+        productRepository.deleteAll();
+        userRepository.deleteAll();
+
+        ownerCm = saveUser("Owner CM", "owner.cm@leadflow.test", Role.CAMPAIGN_MANAGER);
+        otherCm = saveUser("Other CM", "other.cm@leadflow.test", Role.CAMPAIGN_MANAGER);
+
+        Product health = new Product();
+        health.setProductCode(ProductCode.HEALTH);
+        health.setProductName("Health Shield Insurance");
+        health.setActive(true);
+        productRepository.save(health);
+
+        campaign = new Campaign();
+        campaign.setCampaignCode("LF-HLT-2026-401");
+        campaign.setName("CSV Import Campaign");
+        campaign.setProduct(health);
+        campaign.setBudget(new BigDecimal("50000.00"));
+        campaign.setStartDate(LocalDate.now());
+        campaign.setEndDate(LocalDate.now().plusDays(15));
+        campaign.setStatus(CampaignStatus.APPROVED);
+        campaign.setCreatedBy(ownerCm);
+        campaign = campaignRepository.save(campaign);
+    }
+
+    @Test
+    void ownerCanUploadValidCsvAndFileIsStored() throws Exception {
+        String token = jwtService.generateToken(ownerCm);
+        String csvContent = "full_name,email,phone,age,state,postal_code\n"
+                + "Asha Nair,asha@example.com,9876543210,32,KA,560001\n";
+
+        MockMultipartFile file = new MockMultipartFile(
+                "file",
+                "contacts.csv",
+                "text/csv",
+                csvContent.getBytes(StandardCharsets.UTF_8)
+        );
+
+        MvcResult result = mockMvc.perform(multipart("/api/campaigns/" + campaign.getId() + "/imports")
+                        .file(file)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.campaignId").value(campaign.getId()))
+                .andExpect(jsonPath("$.originalFileName").value("contacts.csv"))
+                .andExpect(jsonPath("$.importStatus").value("UPLOADED"))
+                .andReturn();
+
+        JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
+        String storedKey = body.get("storedFileKey").asText();
+        assertThat(storedKey).startsWith("campaigns/" + campaign.getId() + "/");
+        assertThat(new String(storageService.load(storedKey), StandardCharsets.UTF_8)).isEqualTo(csvContent);
+        storageService.delete(storedKey);
+
+        assertThat(auditLogRepository.findAll())
+                .extracting(log -> log.getAction())
+                .contains("CONTACT_IMPORT_UPLOADED");
+    }
+
+    @Test
+    void rejectsNonCsvMissingHeadersMalformedCsvAndUnauthorizedOwner() throws Exception {
+        String ownerToken = jwtService.generateToken(ownerCm);
+        String otherToken = jwtService.generateToken(otherCm);
+
+        // Other Campaign Manager is forbidden
+        MockMultipartFile validFile = new MockMultipartFile(
+                "file",
+                "contacts.csv",
+                "text/csv",
+                "full_name,email,phone,age,state,postal_code\n".getBytes(StandardCharsets.UTF_8)
+        );
+        mockMvc.perform(multipart("/api/campaigns/" + campaign.getId() + "/imports")
+                        .file(validFile)
+                        .header("Authorization", "Bearer " + otherToken))
+                .andExpect(status().isForbidden());
+
+        // Non-CSV extension
+        MockMultipartFile txtFile = new MockMultipartFile(
+                "file",
+                "contacts.txt",
+                "text/plain",
+                "full_name,email,phone,age,state,postal_code\n".getBytes(StandardCharsets.UTF_8)
+        );
+        mockMvc.perform(multipart("/api/campaigns/" + campaign.getId() + "/imports")
+                        .file(txtFile)
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_FILE_TYPE"));
+
+        // Missing required headers
+        MockMultipartFile missingHeaders = new MockMultipartFile(
+                "file",
+                "bad-headers.csv",
+                "text/csv",
+                "full_name,email\nAsha,asha@example.com\n".getBytes(StandardCharsets.UTF_8)
+        );
+        mockMvc.perform(multipart("/api/campaigns/" + campaign.getId() + "/imports")
+                        .file(missingHeaders)
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MISSING_CSV_HEADERS"));
+
+        // Malformed CSV (unclosed quote in header)
+        MockMultipartFile malformed = new MockMultipartFile(
+                "file",
+                "malformed.csv",
+                "text/csv",
+                "\"full_name,email,phone,age,state,postal_code\n".getBytes(StandardCharsets.UTF_8)
+        );
+        mockMvc.perform(multipart("/api/campaigns/" + campaign.getId() + "/imports")
+                        .file(malformed)
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MALFORMED_CSV"));
+    }
+
+    private User saveUser(String fullName, String email, Role role) {
+        User user = new User();
+        user.setFullName(fullName);
+        user.setEmail(email);
+        user.setPasswordHash(passwordEncoder.encode("Password@123"));
+        user.setRole(role);
+        user.setActive(true);
+        return userRepository.save(user);
+    }
+}
