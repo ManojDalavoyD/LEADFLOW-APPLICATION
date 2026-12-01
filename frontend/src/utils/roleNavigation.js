@@ -3,10 +3,12 @@ import { ROLES, ROLE_HOME_ROUTES } from '../types/constants';
 export const ROLE_NAV_ITEMS = {
   [ROLES.ADMIN]: [
     { to: '/admin', label: 'Admin Dashboard' },
+    { to: '/admin/users', label: 'User Management' },
     { to: '/profile', label: 'Profile & Password' },
   ],
   [ROLES.MARKETING_MANAGER]: [
     { to: '/marketing', label: 'Marketing Dashboard' },
+    { to: '/marketing/team', label: 'Team Management' },
     { to: '/profile', label: 'Profile & Password' },
   ],
   [ROLES.CAMPAIGN_MANAGER]: [

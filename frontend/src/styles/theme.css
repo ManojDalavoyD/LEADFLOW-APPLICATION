@@ -324,3 +324,28 @@ a:hover {
   font-size: 0.82rem;
 }
 
+.lf-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.lf-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.lf-table th,
+.lf-table td {
+  text-align: left;
+  padding: 0.7rem 0.75rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.lf-table th {
+  color: var(--brand-navy);
+  font-weight: 700;
+  background-color: #F3F7FB;
+}
+
+
