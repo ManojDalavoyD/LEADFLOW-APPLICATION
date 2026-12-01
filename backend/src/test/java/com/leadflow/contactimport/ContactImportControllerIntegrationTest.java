@@ -312,6 +312,80 @@ class ContactImportControllerIntegrationTest {
         assertThat(aarav.getAge()).isEqualTo(31);
     }
 
+    @Test
+    void listsImportsPersistsFullReportAndSanitizesCsvDownloads() throws Exception {
+        String token = jwtService.generateToken(ownerCm);
+        String otherToken = jwtService.generateToken(otherCm);
+
+        String csvContent = """
+                full_name,email,phone,age,state,postal_code
+                Aarav Sharma,aarav@example.com,9876501001,31,KA,560001
+                =HYPERLINK("http://evil"),bad-email,12345,15,ZZ,5600
+                +Duplicate,aarav@example.com,9876501009,31,KA,560001
+                """;
+
+        MvcResult uploadResult = mockMvc.perform(multipart("/api/campaigns/" + campaign.getId() + "/imports")
+                        .file(new MockMultipartFile(
+                                "file",
+                                "formula-test.csv",
+                                "text/csv",
+                                csvContent.getBytes(StandardCharsets.UTF_8)
+                        ))
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.validationReport.rows.length()").value(3))
+                .andReturn();
+
+        JsonNode uploaded = objectMapper.readTree(uploadResult.getResponse().getContentAsString());
+        long importId = uploaded.get("id").asLong();
+        storageService.delete(uploaded.get("storedFileKey").asText());
+
+        // List campaign imports
+        mockMvc.perform(get("/api/campaigns/" + campaign.getId() + "/imports")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(importId));
+
+        // Get persisted JSON report
+        mockMvc.perform(get("/api/imports/" + importId + "/report")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.validationReport.rows[0].status").value("ACCEPTED"))
+                .andExpect(jsonPath("$.validationReport.rows[1].status").value("REJECTED"))
+                .andExpect(jsonPath("$.validationReport.rows[2].status").value("DUPLICATE"));
+
+        // Other Campaign Manager is forbidden
+        mockMvc.perform(get("/api/imports/" + importId + "/report")
+                        .header("Authorization", "Bearer " + otherToken))
+                .andExpect(status().isForbidden());
+
+        // Full CSV download escapes formula prefixes
+        MvcResult fullDownload = mockMvc.perform(get("/api/imports/" + importId + "/report/download")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        String fullCsv = fullDownload.getResponse().getContentAsString();
+        assertThat(fullCsv).contains("ACCEPTED");
+        assertThat(fullCsv).contains("REJECTED");
+        assertThat(fullCsv).contains("DUPLICATE");
+        assertThat(fullCsv).contains("'=HYPERLINK");
+        assertThat(fullCsv).contains("'+Duplicate");
+
+        // Rejected/duplicate-only CSV download excludes ACCEPTED rows
+        MvcResult rejectedDownload = mockMvc.perform(get("/api/imports/" + importId + "/report/rejected/download")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        String rejectedCsv = rejectedDownload.getResponse().getContentAsString();
+        assertThat(rejectedCsv).doesNotContain("ACCEPTED");
+        assertThat(rejectedCsv).contains("REJECTED");
+        assertThat(rejectedCsv).contains("DUPLICATE");
+        assertThat(rejectedCsv).contains("'=HYPERLINK");
+    }
+
     private User saveUser(String fullName, String email, Role role) {
         User user = new User();
         user.setFullName(fullName);

@@ -90,12 +90,7 @@ public class CsvRowValidator {
         try {
             cells = ContactImportService.parseCsvLine(line);
         } catch (BusinessException ex) {
-            errors.add(new RowError(rowNumber, "MALFORMED_ROW", ex.getMessage(), ""));
-            return;
-        }
-
-        if (cells.size() < expectedColumns) {
-            errors.add(new RowError(rowNumber, "COLUMN_COUNT_MISMATCH", "Row has fewer columns than header", ""));
+            errors.add(new RowError(rowNumber, "MALFORMED_ROW", ex.getMessage(), "", "", "", "", "", ""));
             return;
         }
 
@@ -106,20 +101,65 @@ public class CsvRowValidator {
         String rawState = cell(cells, headerIndex.get("state"));
         String rawPostal = cell(cells, headerIndex.get("postal_code"));
 
+        if (cells.size() < expectedColumns) {
+            errors.add(new RowError(
+                    rowNumber,
+                    "COLUMN_COUNT_MISMATCH",
+                    "Row has fewer columns than header",
+                    rawName,
+                    rawEmail,
+                    rawPhone,
+                    rawAge,
+                    rawState,
+                    rawPostal
+            ));
+            return;
+        }
+
         if (rawName.isBlank() || rawName.length() > MAX_NAME_LENGTH) {
-            errors.add(new RowError(rowNumber, "INVALID_FULL_NAME", "Full name is required and must be <= 150 characters", rawEmail));
+            errors.add(new RowError(
+                    rowNumber,
+                    "INVALID_FULL_NAME",
+                    "Full name is required and must be <= 150 characters",
+                    rawName,
+                    rawEmail,
+                    rawPhone,
+                    rawAge,
+                    rawState,
+                    rawPostal
+            ));
             return;
         }
 
         String normalizedEmail = rawEmail.trim().toLowerCase(Locale.ROOT);
         if (normalizedEmail.isEmpty() || normalizedEmail.length() > 255 || !EMAIL_PATTERN.matcher(normalizedEmail).matches()) {
-            errors.add(new RowError(rowNumber, "INVALID_EMAIL", "Email format is invalid", rawEmail));
+            errors.add(new RowError(
+                    rowNumber,
+                    "INVALID_EMAIL",
+                    "Email format is invalid",
+                    rawName,
+                    rawEmail,
+                    rawPhone,
+                    rawAge,
+                    rawState,
+                    rawPostal
+            ));
             return;
         }
 
         Optional<String> normalizedPhone = regionalValidator.normalizePhone(rawPhone);
         if (normalizedPhone.isEmpty()) {
-            errors.add(new RowError(rowNumber, "INVALID_PHONE", "Phone must be a valid 10-digit Indian mobile number", rawEmail));
+            errors.add(new RowError(
+                    rowNumber,
+                    "INVALID_PHONE",
+                    "Phone must be a valid 10-digit Indian mobile number",
+                    rawName,
+                    rawEmail,
+                    rawPhone,
+                    rawAge,
+                    rawState,
+                    rawPostal
+            ));
             return;
         }
 
@@ -127,7 +167,17 @@ public class CsvRowValidator {
         try {
             parsedAge = Integer.parseInt(rawAge.trim());
         } catch (NumberFormatException ex) {
-            errors.add(new RowError(rowNumber, "INVALID_AGE", "Age must be a valid integer", rawEmail));
+            errors.add(new RowError(
+                    rowNumber,
+                    "INVALID_AGE",
+                    "Age must be a valid integer",
+                    rawName,
+                    rawEmail,
+                    rawPhone,
+                    rawAge,
+                    rawState,
+                    rawPostal
+            ));
             return;
         }
         if (parsedAge < minAge || parsedAge > maxAge) {
@@ -135,20 +185,45 @@ public class CsvRowValidator {
                     rowNumber,
                     "INVALID_AGE",
                     "Age must be between " + minAge + " and " + maxAge,
-                    rawEmail
+                    rawName,
+                    rawEmail,
+                    rawPhone,
+                    rawAge,
+                    rawState,
+                    rawPostal
             ));
             return;
         }
 
         Optional<String> normalizedState = regionalValidator.normalizeState(rawState);
         if (normalizedState.isEmpty()) {
-            errors.add(new RowError(rowNumber, "INVALID_STATE", "Unsupported state code or name: " + rawState, rawEmail));
+            errors.add(new RowError(
+                    rowNumber,
+                    "INVALID_STATE",
+                    "Unsupported state code or name: " + rawState,
+                    rawName,
+                    rawEmail,
+                    rawPhone,
+                    rawAge,
+                    rawState,
+                    rawPostal
+            ));
             return;
         }
 
         Optional<String> normalizedPostal = regionalValidator.normalizePostalCode(rawPostal);
         if (normalizedPostal.isEmpty()) {
-            errors.add(new RowError(rowNumber, "INVALID_POSTAL_CODE", "Postal code must be a valid 6-digit Indian PIN", rawEmail));
+            errors.add(new RowError(
+                    rowNumber,
+                    "INVALID_POSTAL_CODE",
+                    "Postal code must be a valid 6-digit Indian PIN",
+                    rawName,
+                    rawEmail,
+                    rawPhone,
+                    rawAge,
+                    rawState,
+                    rawPostal
+            ));
             return;
         }
 
@@ -161,7 +236,10 @@ public class CsvRowValidator {
                 normalizedPhone.get(),
                 parsedAge,
                 normalizedState.get(),
-                normalizedPostal.get()
+                normalizedPostal.get(),
+                rawAge.trim(),
+                rawState.trim(),
+                rawPostal.trim()
         ));
     }
 
@@ -181,7 +259,10 @@ public class CsvRowValidator {
             String normalizedPhone,
             int age,
             String stateCode,
-            String postalCode
+            String postalCode,
+            String rawAge,
+            String rawState,
+            String rawPostalCode
     ) {
     }
 
@@ -189,7 +270,12 @@ public class CsvRowValidator {
             int rowNumber,
             String errorCode,
             String reason,
-            String email
+            String fullName,
+            String email,
+            String phone,
+            String age,
+            String state,
+            String postalCode
     ) {
     }
 
