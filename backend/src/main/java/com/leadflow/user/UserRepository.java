@@ -1,6 +1,7 @@
 package com.leadflow.user;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -18,4 +19,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Page<User> findByRoleIn(Collection<Role> roles, Pageable pageable);
 
     Page<User> findByRoleInAndActive(Collection<Role> roles, boolean active, Pageable pageable);
+
+    List<User> findByRoleAndActiveOrderByIdAsc(Role role, boolean active);
 }

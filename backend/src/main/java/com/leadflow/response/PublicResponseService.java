@@ -8,6 +8,8 @@ import com.leadflow.contactimport.RegionalContactValidator;
 import com.leadflow.email.CampaignEvent;
 import com.leadflow.email.CampaignEventRepository;
 import com.leadflow.email.CampaignEventType;
+import com.leadflow.lead.LeadAssignmentService;
+import com.leadflow.lead.LeadCreationResult;
 import com.leadflow.recipient.ActionTokenPurpose;
 import com.leadflow.recipient.CampaignRecipient;
 import com.leadflow.recipient.CampaignRecipientRepository;
@@ -36,6 +38,7 @@ public class PublicResponseService {
     private final CampaignEventRepository campaignEventRepository;
     private final RegionalContactValidator regionalValidator;
     private final AuditService auditService;
+    private final LeadAssignmentService leadAssignmentService;
 
     public PublicResponseService(
             RecipientTokenService tokenService,
@@ -44,7 +47,8 @@ public class PublicResponseService {
             CampaignResponseRepository responseRepository,
             CampaignEventRepository campaignEventRepository,
             RegionalContactValidator regionalValidator,
-            AuditService auditService
+            AuditService auditService,
+            LeadAssignmentService leadAssignmentService
     ) {
         this.tokenService = tokenService;
         this.recipientRepository = recipientRepository;
@@ -53,6 +57,7 @@ public class PublicResponseService {
         this.campaignEventRepository = campaignEventRepository;
         this.regionalValidator = regionalValidator;
         this.auditService = auditService;
+        this.leadAssignmentService = leadAssignmentService;
     }
 
     @Transactional
@@ -66,7 +71,7 @@ public class PublicResponseService {
             recipientRepository.save(recipient);
         }
 
-        recordEvent(campaign, recipient, CampaignEventType.LINK_CLICKED, "PUBLIC_LINK");
+        recordEvent(campaign, recipient, CampaignEventType.LINK_CLICKED, "PUBLIC_LINK", null);
 
         boolean alreadyResponded = recipient.getStatus() == RecipientStatus.RESPONDED
                 || responseRepository.existsByRecipientId(recipient.getId());
@@ -132,7 +137,21 @@ public class PublicResponseService {
         recipient.setRespondedAt(now);
         recipientRepository.save(recipient);
 
-        recordEvent(campaign, recipient, CampaignEventType.FORM_SUBMITTED, "PUBLIC_FORM");
+        recordEvent(campaign, recipient, CampaignEventType.FORM_SUBMITTED, "PUBLIC_FORM", null);
+
+        LeadCreationResult leadResult = leadAssignmentService.createOrReuseLeadFromResponse(response);
+        response.setLeadId(leadResult.lead().getId());
+        responseRepository.save(response);
+
+        if (leadResult.created()) {
+            recordEvent(
+                    campaign,
+                    recipient,
+                    CampaignEventType.LEAD_CREATED,
+                    "PUBLIC_FORM",
+                    Map.of("leadId", leadResult.lead().getId())
+            );
+        }
 
         return new PublicCampaignRespondResult(
                 campaign.getCampaignCode(),
@@ -155,7 +174,7 @@ public class PublicResponseService {
         recipientRepository.save(recipient);
 
         Campaign campaign = recipient.getCampaign();
-        recordEvent(campaign, recipient, CampaignEventType.UNSUBSCRIBED, "PUBLIC_UNSUBSCRIBE");
+        recordEvent(campaign, recipient, CampaignEventType.UNSUBSCRIBED, "PUBLIC_UNSUBSCRIBE", null);
         auditService.record(
                 null,
                 "CAMPAIGN_RECIPIENT",
@@ -189,13 +208,15 @@ public class PublicResponseService {
             Campaign campaign,
             CampaignRecipient recipient,
             CampaignEventType eventType,
-            String source
+            String source,
+            Map<String, Object> metadata
     ) {
         CampaignEvent event = new CampaignEvent();
         event.setCampaign(campaign);
         event.setRecipient(recipient);
         event.setEventType(eventType);
         event.setEventSource(source);
+        event.setMetadata(metadata);
         campaignEventRepository.save(event);
     }
 }
