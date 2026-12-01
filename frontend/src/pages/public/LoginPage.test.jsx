@@ -19,6 +19,7 @@ vi.mock('../../api/campaignsApi', () => ({
   createCampaignApi: vi.fn(),
   updateCampaignApi: vi.fn(),
   fetchCampaignImportsApi: vi.fn().mockResolvedValue([]),
+  fetchCampaignEmailStatsApi: vi.fn().mockResolvedValue(null),
 }));
 
 vi.mock('../../api/healthApi', () => ({

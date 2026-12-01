@@ -29,6 +29,16 @@ vi.mock('../../api/campaignsApi', () => ({
   fetchCampaignImportsApi: vi.fn().mockResolvedValue([]),
   fetchImportReportApi: vi.fn(),
   downloadImportReportCsvApi: vi.fn(),
+  sendCampaignEmailsApi: vi.fn(),
+  fetchCampaignEmailStatsApi: vi.fn().mockResolvedValue({
+    totalRecipients: 2,
+    pendingCount: 2,
+    sentCount: 0,
+    deliveredCount: 0,
+    bouncedCount: 0,
+    respondedCount: 0,
+    unsubscribedCount: 0,
+  }),
 }));
 
 describe('CampaignsPage', () => {
@@ -272,6 +282,74 @@ describe('CampaignsPage', () => {
 
     await waitFor(() => {
       expect(campaignsApi.rejectCampaignApi).toHaveBeenCalledWith(201, 'Budget exceeds Q2 cap');
+    });
+  });
+
+  it('allows Campaign Manager to send emails for APPROVED campaign with confirmation modal', async () => {
+    const user = userEvent.setup();
+    window.sessionStorage.setItem('leadflow_session_token', 'cm-jwt');
+    authApi.fetchCurrentUserApi.mockResolvedValue({
+      id: 10,
+      fullName: 'Rohan CM',
+      email: 'cm@leadflow.local',
+      role: 'CAMPAIGN_MANAGER',
+      active: true,
+    });
+
+    const approvedCampaign = {
+      id: 301,
+      campaignCode: 'LF-HLT-2026-301',
+      name: 'Approved Health Drive',
+      description: 'Ready to send',
+      productCode: 'HEALTH',
+      productName: 'Health Shield Insurance',
+      budget: 80000,
+      startDate: '2026-06-01',
+      endDate: '2026-06-30',
+      status: 'APPROVED',
+      createdById: 10,
+      createdByName: 'Rohan CM',
+      approvedById: 2,
+      approvedByName: 'Maya MM',
+      approvedAt: '2026-05-02T10:00:00Z',
+      rejectionReason: null,
+      activatedAt: null,
+      completedAt: null,
+      createdAt: '2026-05-01T10:00:00Z',
+      updatedAt: '2026-05-02T10:00:00Z',
+    };
+
+    campaignsApi.fetchCampaignsApi.mockResolvedValue({
+      items: [approvedCampaign],
+      page: 0,
+      size: 10,
+      totalItems: 1,
+      totalPages: 1,
+    });
+    campaignsApi.fetchCampaignByIdApi.mockResolvedValue(approvedCampaign);
+    campaignsApi.sendCampaignEmailsApi.mockResolvedValue({
+      campaignId: 301,
+      eligibleCount: 2,
+      sentCount: 2,
+      failedCount: 0,
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/campaigns']}>
+        <AuthProvider>
+          <AppRouter />
+        </AuthProvider>
+      </MemoryRouter>
+    );
+
+    await user.click(await screen.findByRole('button', { name: 'View' }));
+    await user.click(await screen.findByRole('button', { name: 'Send Campaign' }));
+    expect(screen.getByRole('dialog', { name: 'Confirm Campaign Email Distribution' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Confirm Send' }));
+
+    await waitFor(() => {
+      expect(campaignsApi.sendCampaignEmailsApi).toHaveBeenCalledWith(301);
     });
   });
 });

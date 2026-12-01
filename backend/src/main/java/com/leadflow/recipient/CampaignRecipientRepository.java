@@ -1,5 +1,6 @@
 package com.leadflow.recipient;
 
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -18,4 +19,11 @@ public interface CampaignRecipientRepository extends JpaRepository<CampaignRecip
 
     @EntityGraph(attributePaths = {"contact"})
     Page<CampaignRecipient> findByCampaignId(Long campaignId, Pageable pageable);
+
+    @EntityGraph(attributePaths = {"contact"})
+    List<CampaignRecipient> findByCampaignIdAndStatus(Long campaignId, RecipientStatus status);
+
+    long countByCampaignId(Long campaignId);
+
+    long countByCampaignIdAndStatus(Long campaignId, RecipientStatus status);
 }
