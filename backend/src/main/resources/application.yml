@@ -28,6 +28,7 @@ app:
     provider: ${APP_EMAIL_PROVIDER:smtp}
     from-address: ${APP_EMAIL_FROM_ADDRESS:no-reply@leadflow.local}
     from-name: ${APP_EMAIL_FROM_NAME:LeadFlow Insurance}
+    webhook-secret: ${APP_EMAIL_WEBHOOK_SECRET:leadflow-local-webhook-secret}
 
 management:
   endpoints:
