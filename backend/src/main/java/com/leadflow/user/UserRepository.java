@@ -1,6 +1,9 @@
 package com.leadflow.user;
 
+import java.util.Collection;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 /**
@@ -9,4 +12,10 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface UserRepository extends JpaRepository<User, Long> {
 
     Optional<User> findByEmailIgnoreCase(String email);
+
+    boolean existsByEmailIgnoreCase(String email);
+
+    Page<User> findByRoleIn(Collection<Role> roles, Pageable pageable);
+
+    Page<User> findByRoleInAndActive(Collection<Role> roles, boolean active, Pageable pageable);
 }

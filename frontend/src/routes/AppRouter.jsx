@@ -1,6 +1,8 @@
 import { Route, Routes } from 'react-router-dom';
 import AppLayout from '../layouts/AppLayout';
 import PublicLayout from '../layouts/PublicLayout';
+import AdminUsersPage from '../pages/admin/AdminUsersPage';
+import MarketingTeamPage from '../pages/marketing-manager/MarketingTeamPage';
 import HomePage from '../pages/public/HomePage';
 import LoginPage from '../pages/public/LoginPage';
 import NotFoundPage from '../pages/public/NotFoundPage';
@@ -31,6 +33,7 @@ export default function AppRouter() {
                 />
               }
             />
+            <Route path="/admin/users" element={<AdminUsersPage />} />
           </Route>
 
           <Route element={<ProtectedRoute allowedRoles={[ROLES.MARKETING_MANAGER]} />}>
@@ -43,6 +46,7 @@ export default function AppRouter() {
                 />
               }
             />
+            <Route path="/marketing/team" element={<MarketingTeamPage />} />
           </Route>
 
           <Route element={<ProtectedRoute allowedRoles={[ROLES.CAMPAIGN_MANAGER]} />}>
