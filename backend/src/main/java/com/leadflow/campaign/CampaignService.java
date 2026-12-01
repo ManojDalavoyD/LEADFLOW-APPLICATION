@@ -138,9 +138,7 @@ public class CampaignService {
     public CampaignDto submitCampaign(LeadFlowUserDetails actor, Long id) {
         Campaign campaign = findCampaignOrThrow(id);
         ownershipService.requireCampaignEditAccess(actor, campaign.getCreatedBy().getId());
-        if (!campaign.getStatus().isEditable()) {
-            throw invalidTransition(campaign.getStatus(), CampaignStatus.PENDING_APPROVAL);
-        }
+        assertTransitionAllowed(campaign.getStatus(), CampaignStatus.PENDING_APPROVAL);
 
         Map<String, Object> oldValues = snapshot(campaign);
         campaign.setStatus(CampaignStatus.PENDING_APPROVAL);
@@ -155,7 +153,7 @@ public class CampaignService {
     public CampaignDto approveCampaign(LeadFlowUserDetails actor, Long id) {
         Campaign campaign = findCampaignOrThrow(id);
         ownershipService.requireCampaignApprovalAccess(actor, campaign.getCreatedBy().getId());
-        requireStatus(campaign, CampaignStatus.PENDING_APPROVAL, CampaignStatus.APPROVED);
+        assertTransitionAllowed(campaign.getStatus(), CampaignStatus.APPROVED);
 
         User approver = userRepository.findById(actor.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Approver account not found"));
@@ -185,7 +183,7 @@ public class CampaignService {
     public CampaignDto activateCampaign(LeadFlowUserDetails actor, Long id) {
         Campaign campaign = findCampaignOrThrow(id);
         requireOwnerOrMarketingManager(actor, campaign);
-        requireStatus(campaign, CampaignStatus.APPROVED, CampaignStatus.ACTIVE);
+        assertTransitionAllowed(campaign.getStatus(), CampaignStatus.ACTIVE);
 
         if (LocalDate.now().isBefore(campaign.getStartDate())) {
             throw new BusinessException(
@@ -205,12 +203,25 @@ public class CampaignService {
     }
 
     @Transactional
+    public CampaignDto completeCampaign(LeadFlowUserDetails actor, Long id) {
+        Campaign campaign = findCampaignOrThrow(id);
+        requireOwnerOrMarketingManager(actor, campaign);
+        assertTransitionAllowed(campaign.getStatus(), CampaignStatus.COMPLETED);
+
+        Map<String, Object> oldValues = snapshot(campaign);
+        campaign.setStatus(CampaignStatus.COMPLETED);
+        campaign.setCompletedAt(Instant.now());
+
+        Campaign saved = campaignRepository.save(campaign);
+        auditService.record(actor.getId(), "CAMPAIGN", saved.getId(), "CAMPAIGN_COMPLETED", oldValues, snapshot(saved));
+        return CampaignDto.from(saved);
+    }
+
+    @Transactional
     public CampaignDto cancelCampaign(LeadFlowUserDetails actor, Long id) {
         Campaign campaign = findCampaignOrThrow(id);
         requireOwnerOrMarketingManager(actor, campaign);
-        if (campaign.getStatus() != CampaignStatus.APPROVED && campaign.getStatus() != CampaignStatus.ACTIVE) {
-            throw invalidTransition(campaign.getStatus(), CampaignStatus.CANCELLED);
-        }
+        assertTransitionAllowed(campaign.getStatus(), CampaignStatus.CANCELLED);
 
         Map<String, Object> oldValues = snapshot(campaign);
         campaign.setStatus(CampaignStatus.CANCELLED);
@@ -229,7 +240,7 @@ public class CampaignService {
     ) {
         Campaign campaign = findCampaignOrThrow(id);
         ownershipService.requireCampaignApprovalAccess(actor, campaign.getCreatedBy().getId());
-        requireStatus(campaign, CampaignStatus.PENDING_APPROVAL, targetStatus);
+        assertTransitionAllowed(campaign.getStatus(), targetStatus);
 
         String trimmedReason = trimNullable(reason);
         if (trimmedReason == null) {
@@ -252,18 +263,14 @@ public class CampaignService {
         ownershipService.requireCampaignEditAccess(actor, campaign.getCreatedBy().getId());
     }
 
-    private void requireStatus(Campaign campaign, CampaignStatus expected, CampaignStatus target) {
-        if (campaign.getStatus() != expected) {
-            throw invalidTransition(campaign.getStatus(), target);
+    private void assertTransitionAllowed(CampaignStatus current, CampaignStatus target) {
+        if (!current.canTransitionTo(target)) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST,
+                    "INVALID_CAMPAIGN_TRANSITION",
+                    "Cannot transition campaign from " + current + " to " + target
+            );
         }
-    }
-
-    private BusinessException invalidTransition(CampaignStatus current, CampaignStatus target) {
-        return new BusinessException(
-                HttpStatus.BAD_REQUEST,
-                "INVALID_CAMPAIGN_TRANSITION",
-                "Cannot transition campaign from " + current + " to " + target
-        );
     }
 
     private Campaign findCampaignOrThrow(Long id) {
@@ -311,6 +318,11 @@ public class CampaignService {
         data.put("startDate", campaign.getStartDate().toString());
         data.put("endDate", campaign.getEndDate().toString());
         data.put("status", campaign.getStatus().name());
+        data.put("rejectionReason", campaign.getRejectionReason());
+        data.put("approvedById", campaign.getApprovedBy() != null ? campaign.getApprovedBy().getId() : null);
+        data.put("approvedAt", campaign.getApprovedAt() != null ? campaign.getApprovedAt().toString() : null);
+        data.put("activatedAt", campaign.getActivatedAt() != null ? campaign.getActivatedAt().toString() : null);
+        data.put("completedAt", campaign.getCompletedAt() != null ? campaign.getCompletedAt().toString() : null);
         return data;
     }
 }

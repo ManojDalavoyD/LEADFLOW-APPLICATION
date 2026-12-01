@@ -198,6 +198,33 @@ class CampaignServiceTest {
                 .isInstanceOf(ResourceNotFoundException.class);
     }
 
+    @Test
+    void completeCampaignTransitionsActiveToCompletedAndAudits() {
+        Campaign active = buildCampaign(301L, campaignManager, CampaignStatus.ACTIVE);
+        when(campaignRepository.findById(301L)).thenReturn(Optional.of(active));
+        when(campaignRepository.save(any(Campaign.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        CampaignDto completed = campaignService.completeCampaign(cmActor, 301L);
+
+        assertThat(completed.status()).isEqualTo(CampaignStatus.COMPLETED);
+        assertThat(completed.completedAt()).isNotNull();
+        verify(auditService).record(eq(10L), eq("CAMPAIGN"), eq(301L), eq("CAMPAIGN_COMPLETED"), any(), any());
+    }
+
+    @Test
+    void invalidStateTransitionFromRejectedToActiveThrowsBusinessException() {
+        Campaign rejected = buildCampaign(302L, campaignManager, CampaignStatus.REJECTED);
+        when(campaignRepository.findById(302L)).thenReturn(Optional.of(rejected));
+
+        assertThatThrownBy(() -> campaignService.activateCampaign(cmActor, 302L))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(be.getCode()).isEqualTo("INVALID_CAMPAIGN_TRANSITION");
+                });
+    }
+
     private Campaign buildCampaign(Long id, User owner, CampaignStatus status) {
         Campaign c = new Campaign();
         c.setId(id);
