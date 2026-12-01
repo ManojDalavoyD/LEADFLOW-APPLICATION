@@ -55,6 +55,7 @@ public class ContactImportService {
     private final OwnershipService ownershipService;
     private final StorageService storageService;
     private final AuditService auditService;
+    private final CsvRowValidator csvRowValidator;
     private final long maxFileBytes;
 
     public ContactImportService(
@@ -64,6 +65,7 @@ public class ContactImportService {
             OwnershipService ownershipService,
             StorageService storageService,
             AuditService auditService,
+            CsvRowValidator csvRowValidator,
             @Value("${app.import.max-file-bytes:5242880}") long maxFileBytes
     ) {
         this.campaignRepository = campaignRepository;
@@ -72,6 +74,7 @@ public class ContactImportService {
         this.ownershipService = ownershipService;
         this.storageService = storageService;
         this.auditService = auditService;
+        this.csvRowValidator = csvRowValidator;
         this.maxFileBytes = maxFileBytes;
     }
 
@@ -91,15 +94,31 @@ public class ContactImportService {
         User uploader = userRepository.findById(actor.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Uploader account not found"));
 
+        CsvRowValidator.ValidationResult validation = csvRowValidator.validate(bytes);
+        List<Map<String, Object>> errorEntries = validation.errors().stream()
+                .map(err -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("rowNumber", err.rowNumber());
+                    m.put("errorCode", err.errorCode());
+                    m.put("reason", err.reason());
+                    m.put("email", err.email());
+                    return m;
+                })
+                .toList();
+
         Map<String, Object> report = new LinkedHashMap<>();
         report.put("headers", headers);
-        report.put("rows", List.of());
+        report.put("validRowCount", validation.validRows().size());
+        report.put("errors", errorEntries);
 
         ContactImport contactImport = new ContactImport();
         contactImport.setCampaign(campaign);
         contactImport.setUploadedBy(uploader);
         contactImport.setOriginalFileName(originalName);
         contactImport.setStoredFileKey(storedKey);
+        contactImport.setTotalRows(validation.totalRows());
+        contactImport.setAcceptedCount(validation.validRows().size());
+        contactImport.setRejectedCount(validation.errors().size());
         contactImport.setImportStatus(ImportStatus.UPLOADED);
         contactImport.setValidationReport(report);
 
