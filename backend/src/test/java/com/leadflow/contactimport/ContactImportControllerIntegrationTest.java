@@ -1,6 +1,7 @@
 package com.leadflow.contactimport;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -142,7 +143,22 @@ class ContactImportControllerIntegrationTest {
 
         assertThat(auditLogRepository.findAll())
                 .extracting(log -> log.getAction())
-                .contains("CONTACT_IMPORT_UPLOADED");
+                .contains("CONTACT_IMPORT_COMPLETED");
+
+        // Owner can list imported campaign contacts; another Campaign Manager is forbidden
+        mockMvc.perform(get("/api/campaigns/" + campaign.getId() + "/contacts")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].fullName").value("Asha Nair"))
+                .andExpect(jsonPath("$.items[0].email").value("asha@example.com"))
+                .andExpect(jsonPath("$.items[0].phone").value("+919876543210"))
+                .andExpect(jsonPath("$.items[0].recipientStatus").value("PENDING"));
+
+        String otherToken = jwtService.generateToken(otherCm);
+        mockMvc.perform(get("/api/campaigns/" + campaign.getId() + "/contacts")
+                        .header("Authorization", "Bearer " + otherToken))
+                .andExpect(status().isForbidden());
     }
 
     @Test

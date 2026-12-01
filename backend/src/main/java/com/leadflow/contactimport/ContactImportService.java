@@ -4,7 +4,9 @@ import com.leadflow.audit.AuditService;
 import com.leadflow.campaign.Campaign;
 import com.leadflow.campaign.CampaignRepository;
 import com.leadflow.common.BusinessException;
+import com.leadflow.common.PageResponse;
 import com.leadflow.common.ResourceNotFoundException;
+import com.leadflow.contact.CampaignContactDto;
 import com.leadflow.contact.Contact;
 import com.leadflow.contact.ContactRepository;
 import com.leadflow.recipient.CampaignRecipient;
@@ -35,6 +37,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -211,9 +217,33 @@ public class ContactImportService {
         auditData.put("campaignId", campaignId);
         auditData.put("originalFileName", originalName);
         auditData.put("storedFileKey", storedKey);
-        auditService.record(actor.getId(), "CONTACT_IMPORT", saved.getId(), "CONTACT_IMPORT_UPLOADED", null, auditData);
+        auditData.put("totalRows", saved.getTotalRows());
+        auditData.put("acceptedCount", saved.getAcceptedCount());
+        auditData.put("rejectedCount", saved.getRejectedCount());
+        auditData.put("duplicateCount", saved.getDuplicateCount());
+        auditService.record(actor.getId(), "CONTACT_IMPORT", saved.getId(), "CONTACT_IMPORT_COMPLETED", null, auditData);
 
         return ContactImportDto.from(saved);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<CampaignContactDto> listCampaignContacts(
+            LeadFlowUserDetails actor,
+            Long campaignId,
+            int page,
+            int size
+    ) {
+        Campaign campaign = campaignRepository.findById(campaignId)
+                .orElseThrow(() -> new ResourceNotFoundException("Campaign not found"));
+        ownershipService.requireCampaignViewAccess(actor, campaign.getCreatedBy().getId());
+
+        Pageable pageable = PageRequest.of(
+                Math.max(page, 0),
+                Math.min(Math.max(size, 1), 100),
+                Sort.by(Sort.Direction.ASC, "id")
+        );
+        Page<CampaignRecipient> recipients = campaignRecipientRepository.findByCampaignId(campaignId, pageable);
+        return PageResponse.from(recipients.map(CampaignContactDto::from));
     }
 
     private void validateFileMetadata(MultipartFile file) {
