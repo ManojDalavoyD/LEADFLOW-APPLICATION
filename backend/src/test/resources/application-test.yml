@@ -28,3 +28,4 @@ app:
     provider: smtp
     from-address: no-reply@leadflow.test
     from-name: LeadFlow Test
+    webhook-secret: test-webhook-secret

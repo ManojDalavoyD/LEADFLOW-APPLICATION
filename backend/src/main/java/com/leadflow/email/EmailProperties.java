@@ -11,6 +11,7 @@ public class EmailProperties {
     private String provider = "smtp";
     private String fromAddress = "no-reply@leadflow.local";
     private String fromName = "LeadFlow Insurance";
+    private String webhookSecret = "leadflow-local-webhook-secret";
 
     public String getProvider() {
         return provider;
@@ -34,5 +35,13 @@ public class EmailProperties {
 
     public void setFromName(String fromName) {
         this.fromName = fromName;
+    }
+
+    public String getWebhookSecret() {
+        return webhookSecret;
+    }
+
+    public void setWebhookSecret(String webhookSecret) {
+        this.webhookSecret = webhookSecret;
     }
 }
