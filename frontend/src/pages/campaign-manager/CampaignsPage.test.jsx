@@ -25,6 +25,10 @@ vi.mock('../../api/campaignsApi', () => ({
   requestCampaignChangesApi: vi.fn(),
   activateCampaignApi: vi.fn(),
   cancelCampaignApi: vi.fn(),
+  uploadCampaignCsvApi: vi.fn(),
+  fetchCampaignImportsApi: vi.fn().mockResolvedValue([]),
+  fetchImportReportApi: vi.fn(),
+  downloadImportReportCsvApi: vi.fn(),
 }));
 
 describe('CampaignsPage', () => {
