@@ -15,6 +15,8 @@ public interface CampaignRepository extends JpaRepository<Campaign, Long> {
 
     boolean existsByCampaignCode(String campaignCode);
 
+    long countByStatus(CampaignStatus status);
+
     @EntityGraph(attributePaths = {"product", "createdBy", "approvedBy"})
     @Query("""
             SELECT c FROM Campaign c

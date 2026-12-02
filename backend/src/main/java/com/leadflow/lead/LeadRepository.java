@@ -52,4 +52,8 @@ public interface LeadRepository extends JpaRepository<Lead, Long> {
             @Param("search") String search,
             Pageable pageable
     );
+
+    long countByAssignedAgentId(Long assignedAgentId);
+
+    long countByAssignedAgentIdAndStatus(Long assignedAgentId, LeadStatus status);
 }

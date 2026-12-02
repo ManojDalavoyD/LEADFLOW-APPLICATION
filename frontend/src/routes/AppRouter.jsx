@@ -4,6 +4,7 @@ import PublicLayout from '../layouts/PublicLayout';
 import AdminDashboardPage from '../pages/admin/AdminDashboardPage';
 import AdminUsersPage from '../pages/admin/AdminUsersPage';
 import CampaignsPage from '../pages/campaign-manager/CampaignsPage';
+import MarketingDashboardPage from '../pages/marketing-manager/MarketingDashboardPage';
 import MarketingTeamPage from '../pages/marketing-manager/MarketingTeamPage';
 import CampaignResponsePage from '../pages/public/CampaignResponsePage';
 import HomePage from '../pages/public/HomePage';
@@ -38,15 +39,7 @@ export default function AppRouter() {
           </Route>
 
           <Route element={<ProtectedRoute allowedRoles={[ROLES.MARKETING_MANAGER]} />}>
-            <Route
-              path="/marketing"
-              element={
-                <RoleWorkspacePage
-                  heading="Marketing Manager Workspace"
-                  summary="Review campaign approvals, department teams, and conversion analytics."
-                />
-              }
-            />
+            <Route path="/marketing" element={<MarketingDashboardPage />} />
             <Route path="/marketing/team" element={<MarketingTeamPage />} />
             <Route path="/marketing/campaigns" element={<CampaignsPage />} />
             <Route path="/marketing/leads" element={<LeadsPage />} />

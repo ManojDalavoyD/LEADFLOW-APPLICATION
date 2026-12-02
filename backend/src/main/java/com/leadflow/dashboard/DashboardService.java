@@ -1,11 +1,19 @@
 package com.leadflow.dashboard;
 
 import com.leadflow.campaign.CampaignRepository;
+import com.leadflow.campaign.CampaignStatus;
 import com.leadflow.conversion.ConversionRepository;
 import com.leadflow.email.CampaignEventRepository;
+import com.leadflow.email.CampaignEventType;
 import com.leadflow.lead.LeadRepository;
+import com.leadflow.lead.LeadStatus;
 import com.leadflow.quote.QuoteRepository;
+import com.leadflow.recipient.CampaignRecipientRepository;
+import com.leadflow.user.Role;
+import com.leadflow.user.User;
 import com.leadflow.user.UserRepository;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -21,6 +29,7 @@ public class DashboardService {
 
     private final UserRepository userRepository;
     private final CampaignRepository campaignRepository;
+    private final CampaignRecipientRepository campaignRecipientRepository;
     private final LeadRepository leadRepository;
     private final QuoteRepository quoteRepository;
     private final ConversionRepository conversionRepository;
@@ -29,12 +38,14 @@ public class DashboardService {
     public DashboardService(
             UserRepository userRepository,
             CampaignRepository campaignRepository,
+            CampaignRecipientRepository campaignRecipientRepository,
             LeadRepository leadRepository,
             QuoteRepository quoteRepository,
             ConversionRepository conversionRepository,
             CampaignEventRepository campaignEventRepository) {
         this.userRepository = userRepository;
         this.campaignRepository = campaignRepository;
+        this.campaignRecipientRepository = campaignRecipientRepository;
         this.leadRepository = leadRepository;
         this.quoteRepository = quoteRepository;
         this.conversionRepository = conversionRepository;
@@ -68,5 +79,76 @@ public class DashboardService {
                 quoteRepository.count(),
                 conversionRepository.count(),
                 recentActivity);
+    }
+
+    /**
+     * Aggregates department funnel counts, rates, and agent performance for {@code MARKETING_MANAGER}.
+     */
+    @Transactional(readOnly = true)
+    public MarketingManagerDashboardDto getMarketingManagerDashboard() {
+        long totalCampaigns = campaignRepository.count();
+        long pendingApprovals = campaignRepository.countByStatus(CampaignStatus.PENDING_APPROVAL);
+        long contactsImported = campaignRecipientRepository.count();
+        long emailsSent = campaignEventRepository.countByEventType(CampaignEventType.EMAIL_SENT);
+        long emailsDelivered = campaignEventRepository.countByEventType(CampaignEventType.EMAIL_DELIVERED);
+        long emailsBounced = campaignEventRepository.countByEventType(CampaignEventType.EMAIL_BOUNCED);
+        long uniqueClicks = campaignEventRepository.countDistinctRecipientByEventType(
+                CampaignEventType.LINK_CLICKED);
+        long validResponses = campaignEventRepository.countDistinctRecipientByEventType(
+                CampaignEventType.FORM_SUBMITTED);
+        long totalLeads = leadRepository.count();
+        long totalQuotes = quoteRepository.count();
+        long totalConversions = conversionRepository.count();
+
+        double deliveryRate = percentage(emailsDelivered, emailsSent);
+        double bounceRate = percentage(emailsBounced, emailsSent);
+        double uniqueClickRate = percentage(uniqueClicks, emailsDelivered);
+        double responseRate = percentage(validResponses, contactsImported);
+        double leadGenerationRate = percentage(totalLeads, validResponses);
+        double conversionRate = percentage(totalConversions, totalLeads);
+
+        List<User> agents = userRepository.findByRoleAndActiveOrderByIdAsc(Role.SALES_AGENT, true);
+        List<MarketingManagerDashboardDto.AgentPerformanceItem> agentPerformance = agents.stream()
+                .map(agent -> {
+                    long assigned = leadRepository.countByAssignedAgentId(agent.getId());
+                    long converted = leadRepository.countByAssignedAgentIdAndStatus(
+                            agent.getId(), LeadStatus.CONVERTED);
+                    return new MarketingManagerDashboardDto.AgentPerformanceItem(
+                            agent.getId(),
+                            agent.getFullName(),
+                            assigned,
+                            converted,
+                            percentage(converted, assigned));
+                })
+                .toList();
+
+        return new MarketingManagerDashboardDto(
+                totalCampaigns,
+                pendingApprovals,
+                contactsImported,
+                emailsSent,
+                emailsDelivered,
+                emailsBounced,
+                uniqueClicks,
+                validResponses,
+                totalLeads,
+                totalQuotes,
+                totalConversions,
+                deliveryRate,
+                bounceRate,
+                uniqueClickRate,
+                responseRate,
+                leadGenerationRate,
+                conversionRate,
+                agentPerformance);
+    }
+
+    static double percentage(long numerator, long denominator) {
+        if (denominator <= 0 || numerator <= 0) {
+            return 0.0;
+        }
+        return BigDecimal.valueOf(numerator * 100.0 / denominator)
+                .setScale(2, RoundingMode.HALF_UP)
+                .doubleValue();
     }
 }
