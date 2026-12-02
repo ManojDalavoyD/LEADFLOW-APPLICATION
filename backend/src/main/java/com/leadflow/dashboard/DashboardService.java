@@ -13,6 +13,8 @@ import com.leadflow.lead.LeadRepository;
 import com.leadflow.lead.LeadStatus;
 import com.leadflow.quote.QuoteRepository;
 import com.leadflow.recipient.CampaignRecipientRepository;
+import com.leadflow.underwriting.UnderwritingDecision;
+import com.leadflow.underwriting.UnderwritingReviewRepository;
 import com.leadflow.user.Role;
 import com.leadflow.user.User;
 import com.leadflow.user.UserRepository;
@@ -39,6 +41,7 @@ public class DashboardService {
     private final LeadRepository leadRepository;
     private final LeadActivityRepository leadActivityRepository;
     private final QuoteRepository quoteRepository;
+    private final UnderwritingReviewRepository underwritingReviewRepository;
     private final ConversionRepository conversionRepository;
     private final CampaignEventRepository campaignEventRepository;
 
@@ -50,6 +53,7 @@ public class DashboardService {
             LeadRepository leadRepository,
             LeadActivityRepository leadActivityRepository,
             QuoteRepository quoteRepository,
+            UnderwritingReviewRepository underwritingReviewRepository,
             ConversionRepository conversionRepository,
             CampaignEventRepository campaignEventRepository) {
         this.userRepository = userRepository;
@@ -59,6 +63,7 @@ public class DashboardService {
         this.leadRepository = leadRepository;
         this.leadActivityRepository = leadActivityRepository;
         this.quoteRepository = quoteRepository;
+        this.underwritingReviewRepository = underwritingReviewRepository;
         this.conversionRepository = conversionRepository;
         this.campaignEventRepository = campaignEventRepository;
     }
@@ -293,6 +298,37 @@ public class DashboardService {
                 lost,
                 percentage(converted, assigned),
                 followUps);
+    }
+
+    /**
+     * Aggregates pending underwriting count, decision totals, and immutable review history.
+     */
+    @Transactional(readOnly = true)
+    public UnderwriterDashboardDto getUnderwriterDashboard() {
+        long pendingCount = quoteRepository.countByStatus(com.leadflow.quote.QuoteStatus.PENDING_UNDERWRITING);
+        long approvedCount = underwritingReviewRepository.countByDecision(UnderwritingDecision.APPROVED);
+        long rejectedCount = underwritingReviewRepository.countByDecision(UnderwritingDecision.REJECTED);
+
+        List<UnderwriterDashboardDto.ReviewHistoryItem> history = underwritingReviewRepository
+                .findRecentWithDetails(PageRequest.of(0, 20))
+                .stream()
+                .map(r -> new UnderwriterDashboardDto.ReviewHistoryItem(
+                        r.getId(),
+                        r.getQuote().getId(),
+                        r.getQuote().getQuoteNumber(),
+                        r.getQuote().getProduct().getProductCode(),
+                        r.getQuote().getLead().getContact().getFullName(),
+                        r.getUnderwriter().getFullName(),
+                        r.getDecision(),
+                        r.getDecisionReason(),
+                        r.getReviewedAt()))
+                .toList();
+
+        return new UnderwriterDashboardDto(
+                pendingCount,
+                approvedCount,
+                rejectedCount,
+                history);
     }
 
     static double percentage(long numerator, long denominator) {

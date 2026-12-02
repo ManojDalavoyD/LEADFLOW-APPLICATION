@@ -45,4 +45,10 @@ public class DashboardController {
         return ResponseEntity.ok(
                 dashboardService.getSalesAgentDashboard(SecurityUtils.currentUser().getId()));
     }
+
+    @GetMapping("/underwriter")
+    @PreAuthorize("hasRole('UNDERWRITER')")
+    public ResponseEntity<UnderwriterDashboardDto> underwriterDashboard() {
+        return ResponseEntity.ok(dashboardService.getUnderwriterDashboard());
+    }
 }
