@@ -56,7 +56,8 @@ jobs:
         run: chmod +x backend/mvnw
 
       - name: Run Maven build, unit & integration tests, and JaCoCo report
-        run: ./backend/mvnw -f backend/pom.xml -B test verify
+        working-directory: backend
+        run: ./mvnw -B test verify
 
       - name: Upload JaCoCo coverage report
         if: always()
