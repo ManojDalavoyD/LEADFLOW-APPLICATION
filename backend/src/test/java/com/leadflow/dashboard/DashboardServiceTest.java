@@ -7,12 +7,16 @@ import static org.mockito.Mockito.when;
 import com.leadflow.campaign.Campaign;
 import com.leadflow.campaign.CampaignRepository;
 import com.leadflow.campaign.CampaignStatus;
+import com.leadflow.contact.Contact;
 import com.leadflow.contactimport.ContactImport;
 import com.leadflow.contactimport.ContactImportRepository;
 import com.leadflow.conversion.ConversionRepository;
 import com.leadflow.email.CampaignEvent;
 import com.leadflow.email.CampaignEventRepository;
 import com.leadflow.email.CampaignEventType;
+import com.leadflow.lead.Lead;
+import com.leadflow.lead.LeadActivity;
+import com.leadflow.lead.LeadActivityRepository;
 import com.leadflow.lead.LeadRepository;
 import com.leadflow.lead.LeadStatus;
 import com.leadflow.product.Product;
@@ -49,6 +53,9 @@ class DashboardServiceTest {
     private LeadRepository leadRepository;
 
     @Mock
+    private LeadActivityRepository leadActivityRepository;
+
+    @Mock
     private QuoteRepository quoteRepository;
 
     @Mock
@@ -67,6 +74,7 @@ class DashboardServiceTest {
                 campaignRecipientRepository,
                 contactImportRepository,
                 leadRepository,
+                leadActivityRepository,
                 quoteRepository,
                 conversionRepository,
                 campaignEventRepository);
@@ -198,5 +206,40 @@ class DashboardServiceTest {
         assertThat(dto.totalConversions()).isEqualTo(2L);
         assertThat(dto.campaigns()).hasSize(1);
         assertThat(dto.agentPerformance().getFirst().conversionRate()).isEqualTo(25.0);
+    }
+
+    @Test
+    void getSalesAgentDashboardAggregatesPersonalMetricsAndFollowUps() {
+        when(leadRepository.countByAssignedAgentId(7L)).thenReturn(10L);
+        when(leadRepository.countByAssignedAgentIdAndStatus(7L, LeadStatus.NEW)).thenReturn(2L);
+        when(leadRepository.countByAssignedAgentIdAndStatus(7L, LeadStatus.CONTACTED)).thenReturn(3L);
+        when(leadRepository.countByAssignedAgentIdAndStatus(7L, LeadStatus.QUOTED)).thenReturn(2L);
+        when(quoteRepository.countByLeadAssignedAgentId(7L)).thenReturn(4L);
+        when(leadRepository.countByAssignedAgentIdAndStatus(7L, LeadStatus.CONVERTED)).thenReturn(2L);
+        when(leadRepository.countByAssignedAgentIdAndStatus(7L, LeadStatus.LOST)).thenReturn(1L);
+
+        Contact contact = new Contact();
+        contact.setFullName("Asha Rao");
+        Lead lead = new Lead();
+        lead.setContact(contact);
+
+        LeadActivity activity = new LeadActivity();
+        activity.setLead(lead);
+        activity.setActivityType("FOLLOW_UP");
+        activity.setDescription("Call back tomorrow");
+
+        when(leadActivityRepository.findRecentByAssignedAgentId(any(), any())).thenReturn(List.of(activity));
+
+        SalesAgentDashboardDto dto = service.getSalesAgentDashboard(7L);
+
+        assertThat(dto.assignedLeads()).isEqualTo(10L);
+        assertThat(dto.newLeads()).isEqualTo(2L);
+        assertThat(dto.contactedLeads()).isEqualTo(3L);
+        assertThat(dto.quotesGenerated()).isEqualTo(4L);
+        assertThat(dto.convertedLeads()).isEqualTo(2L);
+        assertThat(dto.lostLeads()).isEqualTo(1L);
+        assertThat(dto.conversionRate()).isEqualTo(20.0);
+        assertThat(dto.recentFollowUps()).hasSize(1);
+        assertThat(dto.recentFollowUps().getFirst().contactName()).isEqualTo("Asha Rao");
     }
 }

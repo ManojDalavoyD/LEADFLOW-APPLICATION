@@ -8,6 +8,7 @@ import com.leadflow.contactimport.ContactImportRepository;
 import com.leadflow.conversion.ConversionRepository;
 import com.leadflow.email.CampaignEventRepository;
 import com.leadflow.email.CampaignEventType;
+import com.leadflow.lead.LeadActivityRepository;
 import com.leadflow.lead.LeadRepository;
 import com.leadflow.lead.LeadStatus;
 import com.leadflow.quote.QuoteRepository;
@@ -36,6 +37,7 @@ public class DashboardService {
     private final CampaignRecipientRepository campaignRecipientRepository;
     private final ContactImportRepository contactImportRepository;
     private final LeadRepository leadRepository;
+    private final LeadActivityRepository leadActivityRepository;
     private final QuoteRepository quoteRepository;
     private final ConversionRepository conversionRepository;
     private final CampaignEventRepository campaignEventRepository;
@@ -46,6 +48,7 @@ public class DashboardService {
             CampaignRecipientRepository campaignRecipientRepository,
             ContactImportRepository contactImportRepository,
             LeadRepository leadRepository,
+            LeadActivityRepository leadActivityRepository,
             QuoteRepository quoteRepository,
             ConversionRepository conversionRepository,
             CampaignEventRepository campaignEventRepository) {
@@ -54,6 +57,7 @@ public class DashboardService {
         this.campaignRecipientRepository = campaignRecipientRepository;
         this.contactImportRepository = contactImportRepository;
         this.leadRepository = leadRepository;
+        this.leadActivityRepository = leadActivityRepository;
         this.quoteRepository = quoteRepository;
         this.conversionRepository = conversionRepository;
         this.campaignEventRepository = campaignEventRepository;
@@ -252,6 +256,43 @@ public class DashboardService {
                 conversionsTotal,
                 summaries,
                 agentPerformance);
+    }
+
+    /**
+     * Aggregates personal lead, quote, conversion, and follow-up metrics for a {@code SALES_AGENT}.
+     */
+    @Transactional(readOnly = true)
+    public SalesAgentDashboardDto getSalesAgentDashboard(Long agentId) {
+        long assigned = leadRepository.countByAssignedAgentId(agentId);
+        long newLeads = leadRepository.countByAssignedAgentIdAndStatus(agentId, LeadStatus.NEW);
+        long contacted = leadRepository.countByAssignedAgentIdAndStatus(agentId, LeadStatus.CONTACTED);
+        long quoted = leadRepository.countByAssignedAgentIdAndStatus(agentId, LeadStatus.QUOTED);
+        long quotesGenerated = quoteRepository.countByLeadAssignedAgentId(agentId);
+        long converted = leadRepository.countByAssignedAgentIdAndStatus(agentId, LeadStatus.CONVERTED);
+        long lost = leadRepository.countByAssignedAgentIdAndStatus(agentId, LeadStatus.LOST);
+
+        List<SalesAgentDashboardDto.FollowUpItem> followUps = leadActivityRepository
+                .findRecentByAssignedAgentId(agentId, PageRequest.of(0, 10))
+                .stream()
+                .map(a -> new SalesAgentDashboardDto.FollowUpItem(
+                        a.getId(),
+                        a.getLead().getId(),
+                        a.getLead().getContact().getFullName(),
+                        a.getActivityType(),
+                        a.getDescription(),
+                        a.getCreatedAt()))
+                .toList();
+
+        return new SalesAgentDashboardDto(
+                assigned,
+                newLeads,
+                contacted,
+                quoted,
+                quotesGenerated,
+                converted,
+                lost,
+                percentage(converted, assigned),
+                followUps);
     }
 
     static double percentage(long numerator, long denominator) {

@@ -50,4 +50,6 @@ public interface QuoteRepository extends JpaRepository<Quote, Long> {
     List<Quote> findWithDetailsByStatusOrderByCreatedAtAsc(@Param("status") QuoteStatus status);
 
     long countByLeadCampaignId(Long campaignId);
+
+    long countByLeadAssignedAgentId(Long assignedAgentId);
 }
