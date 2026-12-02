@@ -7,12 +7,16 @@ import static org.mockito.Mockito.when;
 import com.leadflow.campaign.Campaign;
 import com.leadflow.campaign.CampaignRepository;
 import com.leadflow.campaign.CampaignStatus;
+import com.leadflow.contactimport.ContactImport;
+import com.leadflow.contactimport.ContactImportRepository;
 import com.leadflow.conversion.ConversionRepository;
 import com.leadflow.email.CampaignEvent;
 import com.leadflow.email.CampaignEventRepository;
 import com.leadflow.email.CampaignEventType;
 import com.leadflow.lead.LeadRepository;
 import com.leadflow.lead.LeadStatus;
+import com.leadflow.product.Product;
+import com.leadflow.product.ProductCode;
 import com.leadflow.quote.QuoteRepository;
 import com.leadflow.recipient.CampaignRecipientRepository;
 import com.leadflow.user.Role;
@@ -39,6 +43,9 @@ class DashboardServiceTest {
     private CampaignRecipientRepository campaignRecipientRepository;
 
     @Mock
+    private ContactImportRepository contactImportRepository;
+
+    @Mock
     private LeadRepository leadRepository;
 
     @Mock
@@ -58,6 +65,7 @@ class DashboardServiceTest {
                 userRepository,
                 campaignRepository,
                 campaignRecipientRepository,
+                contactImportRepository,
                 leadRepository,
                 quoteRepository,
                 conversionRepository,
@@ -132,6 +140,63 @@ class DashboardServiceTest {
         assertThat(dto.leadGenerationRate()).isEqualTo(80.0);
         assertThat(dto.conversionRate()).isEqualTo(25.0);
         assertThat(dto.agentPerformance()).hasSize(1);
+        assertThat(dto.agentPerformance().getFirst().conversionRate()).isEqualTo(25.0);
+    }
+
+    @Test
+    void getCampaignManagerDashboardScopesStrictlyToOwnCampaigns() {
+        Product product = new Product();
+        product.setProductCode(ProductCode.HEALTH);
+
+        Campaign ownCampaign = new Campaign();
+        ownCampaign.setId(15L);
+        ownCampaign.setCampaignCode("CAMP-OWN");
+        ownCampaign.setName("Own Campaign");
+        ownCampaign.setProduct(product);
+        ownCampaign.setStatus(CampaignStatus.ACTIVE);
+
+        ContactImport batch = new ContactImport();
+        batch.setAcceptedCount(40);
+        batch.setRejectedCount(3);
+        batch.setDuplicateCount(2);
+
+        when(campaignRepository.findByCreatedByIdOrderByCreatedAtDesc(99L))
+                .thenReturn(List.of(ownCampaign));
+        when(contactImportRepository.findByCampaignIdOrderByCreatedAtDesc(15L))
+                .thenReturn(List.of(batch));
+        when(campaignEventRepository.countByCampaignIdAndEventType(15L, CampaignEventType.EMAIL_SENT))
+                .thenReturn(35L);
+        when(campaignEventRepository.countByCampaignIdAndEventType(15L, CampaignEventType.EMAIL_DELIVERED))
+                .thenReturn(33L);
+        when(campaignEventRepository.countByCampaignIdAndEventType(15L, CampaignEventType.EMAIL_BOUNCED))
+                .thenReturn(2L);
+        when(campaignEventRepository.countDistinctRecipientByCampaignIdAndEventType(
+                15L, CampaignEventType.LINK_CLICKED)).thenReturn(14L);
+        when(campaignEventRepository.countDistinctRecipientByCampaignIdAndEventType(
+                15L, CampaignEventType.FORM_SUBMITTED)).thenReturn(9L);
+        when(leadRepository.countByCampaignId(15L)).thenReturn(8L);
+        when(quoteRepository.countByLeadCampaignId(15L)).thenReturn(5L);
+        when(conversionRepository.countByLeadCampaignId(15L)).thenReturn(2L);
+
+        User agent = new User();
+        agent.setId(7L);
+        agent.setFullName("Agent One");
+        agent.setRole(Role.SALES_AGENT);
+        when(userRepository.findByRoleAndActiveOrderByIdAsc(Role.SALES_AGENT, true))
+                .thenReturn(List.of(agent));
+        when(leadRepository.countByCampaignCreatedByIdAndAssignedAgentId(99L, 7L)).thenReturn(8L);
+        when(leadRepository.countByCampaignCreatedByIdAndAssignedAgentIdAndStatus(
+                99L, 7L, LeadStatus.CONVERTED)).thenReturn(2L);
+
+        CampaignManagerDashboardDto dto = service.getCampaignManagerDashboard(99L);
+
+        assertThat(dto.totalCampaigns()).isEqualTo(1L);
+        assertThat(dto.csvAcceptedCount()).isEqualTo(40L);
+        assertThat(dto.csvRejectedCount()).isEqualTo(3L);
+        assertThat(dto.csvDuplicateCount()).isEqualTo(2L);
+        assertThat(dto.totalLeads()).isEqualTo(8L);
+        assertThat(dto.totalConversions()).isEqualTo(2L);
+        assertThat(dto.campaigns()).hasSize(1);
         assertThat(dto.agentPerformance().getFirst().conversionRate()).isEqualTo(25.0);
     }
 }
