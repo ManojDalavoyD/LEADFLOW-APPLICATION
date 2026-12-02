@@ -93,7 +93,13 @@ public class LeadAssignmentService {
         return new LeadCreationResult(lead, true);
     }
 
-    private User assignNextSalesAgent() {
+    /**
+     * Deterministically selects the next active {@code SALES_AGENT} using a pessimistic write lock
+     * on {@code system_settings.lead_round_robin_cursor}. Returns {@code null} when no active
+     * sales agents exist so the lead remains in the unassigned exception queue.
+     */
+    @Transactional
+    public User assignNextSalesAgent() {
         List<User> activeAgents = userRepository.findByRoleAndActiveOrderByIdAsc(Role.SALES_AGENT, true);
         if (activeAgents.isEmpty()) {
             return null;
