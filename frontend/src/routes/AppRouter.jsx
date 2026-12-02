@@ -1,6 +1,7 @@
 import { Route, Routes } from 'react-router-dom';
 import AppLayout from '../layouts/AppLayout';
 import PublicLayout from '../layouts/PublicLayout';
+import AdminDashboardPage from '../pages/admin/AdminDashboardPage';
 import AdminUsersPage from '../pages/admin/AdminUsersPage';
 import CampaignsPage from '../pages/campaign-manager/CampaignsPage';
 import MarketingTeamPage from '../pages/marketing-manager/MarketingTeamPage';
@@ -31,15 +32,7 @@ export default function AppRouter() {
           <Route path="/profile" element={<ProfilePage />} />
 
           <Route element={<ProtectedRoute allowedRoles={[ROLES.ADMIN]} />}>
-            <Route
-              path="/admin"
-              element={
-                <RoleWorkspacePage
-                  heading="Admin Workspace"
-                  summary="Manage employee accounts, system configuration, and audit oversight."
-                />
-              }
-            />
+            <Route path="/admin" element={<AdminDashboardPage />} />
             <Route path="/admin/users" element={<AdminUsersPage />} />
             <Route path="/admin/leads" element={<LeadsPage />} />
           </Route>
