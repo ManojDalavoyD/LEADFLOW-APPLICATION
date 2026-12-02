@@ -1,5 +1,7 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import * as auditApi from '../../api/auditApi';
 import * as dashboardApi from '../../api/dashboardApi';
 import AdminDashboardPage from './AdminDashboardPage';
 
@@ -7,13 +9,14 @@ vi.mock('../../api/dashboardApi', () => ({
   fetchAdminDashboardApi: vi.fn(),
 }));
 
+vi.mock('../../api/auditApi', () => ({
+  fetchAuditLogsApi: vi.fn(),
+}));
+
 describe('AdminDashboardPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-  });
-
-  it('renders platform KPI cards and recent campaign activity', async () => {
-    dashboardApi.fetchAdminDashboardApi.mockResolvedValueOnce({
+    dashboardApi.fetchAdminDashboardApi.mockResolvedValue({
       totalUsers: 14,
       activeUsers: 12,
       totalCampaigns: 5,
@@ -32,7 +35,28 @@ describe('AdminDashboardPage', () => {
         },
       ],
     });
+    auditApi.fetchAuditLogsApi.mockResolvedValue({
+      items: [
+        {
+          id: 50,
+          actorUserId: 1,
+          actorName: 'Admin User',
+          entityType: 'QUOTE',
+          entityId: 77,
+          action: 'UNDERWRITING_APPROVED',
+          oldValues: { status: 'PENDING_UNDERWRITING' },
+          newValues: { status: 'APPROVED' },
+          createdAt: '2026-12-02T10:05:00Z',
+        },
+      ],
+      page: 0,
+      totalPages: 1,
+      totalItems: 1,
+    });
+  });
 
+  it('renders platform KPI cards, recent campaign activity, and audit log viewer', async () => {
+    const user = userEvent.setup();
     render(<AdminDashboardPage />);
 
     expect(await screen.findByText('Total Users')).toBeInTheDocument();
@@ -40,5 +64,19 @@ describe('AdminDashboardPage', () => {
     expect(screen.getByText('12')).toBeInTheDocument();
     expect(screen.getByText('Health Shield Q4')).toBeInTheDocument();
     expect(screen.getByText('QUOTE_GENERATED')).toBeInTheDocument();
+    expect(await screen.findByText('UNDERWRITING_APPROVED')).toBeInTheDocument();
+    expect(screen.getByText('{"status":"PENDING_UNDERWRITING"}')).toBeInTheDocument();
+    expect(screen.getByText('{"status":"APPROVED"}')).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('Entity Type'), 'QUOTE');
+    await user.click(screen.getByRole('button', { name: 'Filter Logs' }));
+
+    await waitFor(() => {
+      expect(auditApi.fetchAuditLogsApi).toHaveBeenLastCalledWith({
+        page: 0,
+        size: 10,
+        entityType: 'QUOTE',
+      });
+    });
   });
 });
