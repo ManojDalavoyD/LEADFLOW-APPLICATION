@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { addLeadActivityApi, updateLeadStatusApi } from '../api/leadsApi';
+import { addLeadActivityApi, convertLeadApi, updateLeadStatusApi } from '../api/leadsApi';
 import { createQuoteApi, fetchLeadQuotesApi } from '../api/quotesApi';
 import {
   EDITABLE_LEAD_STATUSES,
@@ -32,6 +32,7 @@ export default function LeadDetailPanel({
     lead.contactAge != null ? String(lead.contactAge) : '',
   );
   const [quoteSubmitting, setQuoteSubmitting] = useState(false);
+  const [convertingQuoteId, setConvertingQuoteId] = useState(null);
 
   const [feedback, setFeedback] = useState(null);
 
@@ -354,6 +355,9 @@ export default function LeadDetailPanel({
                   <th>Rule</th>
                   <th>Status</th>
                   <th>Expires</th>
+                  {canManage && lead.status !== 'CONVERTED' && lead.status !== 'LOST' && (
+                    <th>Action</th>
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -368,7 +372,7 @@ export default function LeadDetailPanel({
                       <StatusBadge
                         status={q.status}
                         variant={
-                          q.status === 'APPROVED'
+                          q.status === 'APPROVED' || q.status === 'ACCEPTED'
                             ? 'success'
                             : q.status === 'REJECTED' || q.status === 'EXPIRED'
                               ? 'danger'
@@ -377,6 +381,47 @@ export default function LeadDetailPanel({
                       />
                     </td>
                     <td>{q.expiresAt ? new Date(q.expiresAt).toLocaleDateString() : '—'}</td>
+                    {canManage && lead.status !== 'CONVERTED' && lead.status !== 'LOST' && (
+                      <td>
+                        {q.status === 'APPROVED' && !q.expired ? (
+                          <button
+                            type="button"
+                            className="lf-btn lf-btn-primary"
+                            disabled={convertingQuoteId === q.id}
+                            onClick={async () => {
+                              setFeedback(null);
+                              setConvertingQuoteId(q.id);
+                              try {
+                                const result = await convertLeadApi(lead.id, q.id);
+                                setQuotes((prev) =>
+                                  prev.map((item) =>
+                                    item.id === q.id ? { ...item, status: 'ACCEPTED' } : item,
+                                  ),
+                                );
+                                setFeedback({
+                                  variant: 'success',
+                                  message: `Lead converted! Customer ${result.customerNumber} created.`,
+                                });
+                                if (onLeadUpdated) {
+                                  await onLeadUpdated({ ...lead, status: 'CONVERTED' });
+                                }
+                              } catch (err) {
+                                setFeedback({
+                                  variant: 'danger',
+                                  message: getErrorMessage(err, 'Unable to convert lead.'),
+                                });
+                              } finally {
+                                setConvertingQuoteId(null);
+                              }
+                            }}
+                          >
+                            {convertingQuoteId === q.id ? 'Converting...' : 'Convert Lead'}
+                          </button>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

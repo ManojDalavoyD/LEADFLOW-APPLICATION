@@ -19,3 +19,8 @@ export async function addLeadActivityApi(id, payload) {
   const response = await httpClient.post(`/api/leads/${id}/activities`, payload);
   return response.data;
 }
+
+export async function convertLeadApi(id, quoteId) {
+  const response = await httpClient.post(`/api/leads/${id}/convert`, { quoteId });
+  return response.data;
+}
