@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { addLeadActivityApi, updateLeadStatusApi } from '../api/leadsApi';
+import { createQuoteApi, fetchLeadQuotesApi } from '../api/quotesApi';
 import {
   EDITABLE_LEAD_STATUSES,
   LEAD_ACTIVITY_TYPES,
@@ -24,13 +25,45 @@ export default function LeadDetailPanel({
   const [description, setDescription] = useState('');
   const [activitySubmitting, setActivitySubmitting] = useState(false);
 
+  const [quotes, setQuotes] = useState([]);
+  const [quotesLoading, setQuotesLoading] = useState(false);
+  const [coverageAmount, setCoverageAmount] = useState('500000');
+  const [customerAge, setCustomerAge] = useState(
+    lead.contactAge != null ? String(lead.contactAge) : '',
+  );
+  const [quoteSubmitting, setQuoteSubmitting] = useState(false);
+
   const [feedback, setFeedback] = useState(null);
 
   useEffect(() => {
     setTargetStatus(lead.status);
     setLostReason(lead.lostReason || '');
+    setCustomerAge(lead.contactAge != null ? String(lead.contactAge) : '');
     setFeedback(null);
-  }, [lead.id, lead.status, lead.lostReason]);
+
+    let active = true;
+    setQuotesLoading(true);
+    fetchLeadQuotesApi(lead.id)
+      .then((data) => {
+        if (active) {
+          setQuotes(Array.isArray(data) ? data : []);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setQuotes([]);
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setQuotesLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [lead.id, lead.status, lead.lostReason, lead.contactAge]);
 
   const handleStatusSubmit = async (event) => {
     event.preventDefault();
@@ -297,6 +330,145 @@ export default function LeadDetailPanel({
                 disabled={activitySubmitting}
               >
                 {activitySubmitting ? 'Saving...' : 'Log Activity'}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+
+      <div style={{ display: 'grid', gap: '0.75rem' }}>
+        <div style={{ fontWeight: 600, color: 'var(--brand-navy)' }}>
+          Quotes &amp; Pricing Snapshots
+        </div>
+        {quotesLoading ? (
+          <div style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>Loading quotes...</div>
+        ) : quotes.length ? (
+          <div className="lf-table-wrap">
+            <table className="lf-table">
+              <thead>
+                <tr>
+                  <th>Quote #</th>
+                  <th>Coverage</th>
+                  <th>Premium</th>
+                  <th>Threshold</th>
+                  <th>Rule</th>
+                  <th>Status</th>
+                  <th>Expires</th>
+                </tr>
+              </thead>
+              <tbody>
+                {quotes.map((q) => (
+                  <tr key={q.id}>
+                    <td>{q.quoteNumber}</td>
+                    <td>{q.coverageAmount}</td>
+                    <td>{q.calculatedPremium}</td>
+                    <td>{q.thresholdSnapshot}</td>
+                    <td>v{q.pricingRuleVersion}</td>
+                    <td>
+                      <StatusBadge
+                        status={q.status}
+                        variant={
+                          q.status === 'APPROVED'
+                            ? 'success'
+                            : q.status === 'REJECTED' || q.status === 'EXPIRED'
+                              ? 'danger'
+                              : 'warning'
+                        }
+                      />
+                    </td>
+                    <td>{q.expiresAt ? new Date(q.expiresAt).toLocaleDateString() : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>
+            No quotes generated yet.
+          </div>
+        )}
+
+        {canManage && lead.status !== 'CONVERTED' && lead.status !== 'LOST' && (
+          <form
+            onSubmit={async (event) => {
+              event.preventDefault();
+              setFeedback(null);
+              const parsedCoverage = Number(coverageAmount);
+              if (!Number.isFinite(parsedCoverage) || parsedCoverage <= 0) {
+                setFeedback({
+                  variant: 'danger',
+                  message: 'Coverage amount must be greater than zero.',
+                });
+                return;
+              }
+              setQuoteSubmitting(true);
+              try {
+                const payload = {
+                  coverageAmount: parsedCoverage,
+                  ...(customerAge.trim() ? { customerAge: Number(customerAge) } : {}),
+                };
+                const created = await createQuoteApi(lead.id, payload);
+                setQuotes((prev) => [created, ...prev]);
+                setFeedback({
+                  variant: 'success',
+                  message: `Quote ${created.quoteNumber} generated (${created.status}).`,
+                });
+                if (onLeadUpdated) {
+                  await onLeadUpdated({ ...lead, status: 'QUOTED' });
+                }
+              } catch (err) {
+                setFeedback({
+                  variant: 'danger',
+                  message: getErrorMessage(err, 'Unable to generate quote.'),
+                });
+              } finally {
+                setQuoteSubmitting(false);
+              }
+            }}
+            style={{
+              display: 'grid',
+              gap: '0.75rem',
+              padding: '0.85rem',
+              border: '1px solid var(--border-subtle, #dce5f0)',
+              borderRadius: '8px',
+            }}
+          >
+            <div style={{ fontWeight: 600, color: 'var(--brand-navy)' }}>Generate Quote</div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', alignItems: 'flex-end' }}>
+              <div className="lf-field" style={{ minWidth: '140px', marginBottom: 0 }}>
+                <label className="lf-label" htmlFor="quote-customer-age">
+                  Customer Age
+                </label>
+                <input
+                  id="quote-customer-age"
+                  className="lf-input"
+                  type="number"
+                  min="0"
+                  max="120"
+                  value={customerAge}
+                  onChange={(e) => setCustomerAge(e.target.value)}
+                />
+              </div>
+              <div className="lf-field" style={{ minWidth: '180px', marginBottom: 0 }}>
+                <label className="lf-label" htmlFor="quote-coverage-amount">
+                  Coverage Amount
+                </label>
+                <input
+                  id="quote-coverage-amount"
+                  className="lf-input"
+                  type="number"
+                  min="1"
+                  step="0.01"
+                  value={coverageAmount}
+                  onChange={(e) => setCoverageAmount(e.target.value)}
+                />
+              </div>
+              <button
+                type="submit"
+                className="lf-btn lf-btn-primary"
+                disabled={quoteSubmitting}
+              >
+                {quoteSubmitting ? 'Generating...' : 'Generate Quote'}
               </button>
             </div>
           </form>
