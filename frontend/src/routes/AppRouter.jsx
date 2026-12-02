@@ -12,6 +12,7 @@ import UnsubscribePage from '../pages/public/UnsubscribePage';
 import LeadsPage from '../pages/sales-agent/LeadsPage';
 import ProfilePage from '../pages/shared/ProfilePage';
 import RoleWorkspacePage from '../pages/shared/RoleWorkspacePage';
+import UnderwritingQueuePage from '../pages/underwriter/UnderwritingQueuePage';
 import { ROLES } from '../types/constants';
 import ProtectedRoute from './ProtectedRoute';
 
@@ -67,15 +68,7 @@ export default function AppRouter() {
           </Route>
 
           <Route element={<ProtectedRoute allowedRoles={[ROLES.UNDERWRITER]} />}>
-            <Route
-              path="/underwriting"
-              element={
-                <RoleWorkspacePage
-                  heading="Underwriter Workspace"
-                  summary="Review pending quotes above approval thresholds and record decisions."
-                />
-              }
-            />
+            <Route path="/underwriting" element={<UnderwritingQueuePage />} />
           </Route>
         </Route>
       </Route>
