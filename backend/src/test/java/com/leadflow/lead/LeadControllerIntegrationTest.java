@@ -1,9 +1,14 @@
 package com.leadflow.lead;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import org.springframework.http.MediaType;
 
 import com.leadflow.audit.AuditLogRepository;
 import com.leadflow.campaign.Campaign;
@@ -175,6 +180,72 @@ class LeadControllerIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items", hasSize(1)))
                 .andExpect(jsonPath("$.items[0].id").value(unassignedLead.getId()));
+    }
+
+    @Test
+    void assignedSalesAgentCanLogActivitiesAndUpdateStatusWithMandatoryLostReason() throws Exception {
+        // Other sales agent or admin cannot mutate leadOne
+        mockMvc.perform(post("/api/leads/" + leadOne.getId() + "/activities")
+                        .header("Authorization", bearer(salesAgentTwo))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"activityType": "CALL", "description": "Unauthorized call"}
+                                """))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(patch("/api/leads/" + leadOne.getId() + "/status")
+                        .header("Authorization", bearer(admin))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"status": "CONTACTED"}
+                                """))
+                .andExpect(status().isForbidden());
+
+        // Assigned agent logs a CALL activity
+        mockMvc.perform(post("/api/leads/" + leadOne.getId() + "/activities")
+                        .header("Authorization", bearer(salesAgentOne))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"activityType": "CALL", "description": "Spoke with customer about sum insured"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.activityType").value("CALL"))
+                .andExpect(jsonPath("$.description").value("Spoke with customer about sum insured"));
+
+        // LOST without reason rejected
+        mockMvc.perform(patch("/api/leads/" + leadOne.getId() + "/status")
+                        .header("Authorization", bearer(salesAgentOne))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"status": "LOST"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("LOST_REASON_REQUIRED"));
+
+        // Valid transition to CONTACTED then LOST with reason
+        mockMvc.perform(patch("/api/leads/" + leadOne.getId() + "/status")
+                        .header("Authorization", bearer(salesAgentOne))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"status": "CONTACTED"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CONTACTED"));
+
+        mockMvc.perform(patch("/api/leads/" + leadOne.getId() + "/status")
+                        .header("Authorization", bearer(salesAgentOne))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"status": "LOST", "lostReason": "Customer deferred purchase"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("LOST"))
+                .andExpect(jsonPath("$.lostReason").value("Customer deferred purchase"))
+                .andExpect(jsonPath("$.activities", hasSize(4)));
+
+        assertThat(auditLogRepository.findAll())
+                .extracting(log -> log.getAction())
+                .contains("LEAD_ACTIVITY_ADDED", "LEAD_STATUS_UPDATED");
     }
 
     private User saveUser(String name, String email, Role role) {
