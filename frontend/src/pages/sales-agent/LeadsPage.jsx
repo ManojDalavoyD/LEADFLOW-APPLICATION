@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
+import { fetchSalesAgentDashboardApi } from '../../api/dashboardApi';
 import { fetchLeadByIdApi, fetchLeadsApi } from '../../api/leadsApi';
 import AlertBanner from '../../components/AlertBanner';
+import DashboardCard from '../../components/DashboardCard';
 import DataTable from '../../components/DataTable';
 import LeadDetailPanel from '../../components/LeadDetailPanel';
 import LoadingSpinner from '../../components/LoadingSpinner';
@@ -44,6 +46,7 @@ export default function LeadsPage() {
   const [selectedLead, setSelectedLead] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState('');
+  const [agentDashboard, setAgentDashboard] = useState(null);
 
   const loadLeads = useCallback(async () => {
     setLoading(true);
@@ -90,6 +93,15 @@ export default function LeadsPage() {
   useEffect(() => {
     loadUnassignedExceptions();
   }, [loadUnassignedExceptions]);
+
+  useEffect(() => {
+    if (!isSalesAgent) {
+      return;
+    }
+    fetchSalesAgentDashboardApi()
+      .then((data) => setAgentDashboard(data))
+      .catch(() => setAgentDashboard(null));
+  }, [isSalesAgent]);
 
   const handleSearchSubmit = (event) => {
     event.preventDefault();
@@ -200,42 +212,81 @@ export default function LeadsPage() {
         </p>
       </section>
 
-      <section
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-          gap: '1rem',
-        }}
-      >
-        <div className="lf-card">
-          <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Total Leads</div>
-          <div style={{ fontSize: '1.6rem', fontWeight: 700, color: 'var(--brand-navy)' }}>
-            {leadsPage.totalItems ?? 0}
+      {isSalesAgent && agentDashboard ? (
+        <section
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+            gap: '1rem',
+          }}
+        >
+          <DashboardCard title="Assigned Leads" value={agentDashboard.assignedLeads} />
+          <DashboardCard title="New" value={agentDashboard.newLeads} />
+          <DashboardCard title="Contacted" value={agentDashboard.contactedLeads} />
+          <DashboardCard title="Quotes Generated" value={agentDashboard.quotesGenerated} />
+          <DashboardCard title="Converted" value={agentDashboard.convertedLeads} />
+          <DashboardCard title="Lost" value={agentDashboard.lostLeads} />
+          <DashboardCard title="Conversion Rate" value={`${agentDashboard.conversionRate ?? 0}%`} />
+        </section>
+      ) : (
+        <section
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+            gap: '1rem',
+          }}
+        >
+          <div className="lf-card">
+            <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Total Leads</div>
+            <div style={{ fontSize: '1.6rem', fontWeight: 700, color: 'var(--brand-navy)' }}>
+              {leadsPage.totalItems ?? 0}
+            </div>
           </div>
-        </div>
-        <div className="lf-card">
-          <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>New (Page)</div>
-          <div style={{ fontSize: '1.6rem', fontWeight: 700, color: 'var(--brand-navy)' }}>
-            {newCount}
+          <div className="lf-card">
+            <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>New (Page)</div>
+            <div style={{ fontSize: '1.6rem', fontWeight: 700, color: 'var(--brand-navy)' }}>
+              {newCount}
+            </div>
           </div>
-        </div>
-        <div className="lf-card">
-          <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-            Contacted / Quoted (Page)
+          <div className="lf-card">
+            <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+              Contacted / Quoted (Page)
+            </div>
+            <div style={{ fontSize: '1.6rem', fontWeight: 700, color: 'var(--brand-navy)' }}>
+              {activePipelineCount}
+            </div>
           </div>
-          <div style={{ fontSize: '1.6rem', fontWeight: 700, color: 'var(--brand-navy)' }}>
-            {activePipelineCount}
+          <div className="lf-card">
+            <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+              {isOversightRole ? 'Unassigned Exceptions' : 'Converted (Page)'}
+            </div>
+            <div style={{ fontSize: '1.6rem', fontWeight: 700, color: 'var(--brand-navy)' }}>
+              {isOversightRole ? unassignedPage.totalItems ?? 0 : convertedCount}
+            </div>
           </div>
-        </div>
-        <div className="lf-card">
-          <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-            {isOversightRole ? 'Unassigned Exceptions' : 'Converted (Page)'}
-          </div>
-          <div style={{ fontSize: '1.6rem', fontWeight: 700, color: 'var(--brand-navy)' }}>
-            {isOversightRole ? unassignedPage.totalItems ?? 0 : convertedCount}
-          </div>
-        </div>
-      </section>
+        </section>
+      )}
+
+      {isSalesAgent && (agentDashboard?.recentFollowUps?.length ?? 0) > 0 && (
+        <section className="lf-card">
+          <h2 style={{ margin: '0 0 0.75rem 0', fontSize: '1.05rem', color: 'var(--brand-navy)' }}>
+            Recent Follow-Ups
+          </h2>
+          <DataTable
+            columns={[
+              { key: 'contactName', header: 'Customer' },
+              { key: 'activityType', header: 'Type' },
+              { key: 'description', header: 'Notes' },
+              {
+                key: 'createdAt',
+                header: 'Logged At',
+                render: (row) => (row.createdAt ? new Date(row.createdAt).toLocaleString() : '—'),
+              },
+            ]}
+            rows={agentDashboard.recentFollowUps}
+          />
+        </section>
+      )}
 
       {isOversightRole && (unassignedPage.totalItems ?? 0) > 0 && (
         <section className="lf-card">

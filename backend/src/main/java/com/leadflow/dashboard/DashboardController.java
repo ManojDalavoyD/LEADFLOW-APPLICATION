@@ -38,4 +38,11 @@ public class DashboardController {
         return ResponseEntity.ok(
                 dashboardService.getCampaignManagerDashboard(SecurityUtils.currentUser().getId()));
     }
+
+    @GetMapping("/sales-agent")
+    @PreAuthorize("hasRole('SALES_AGENT')")
+    public ResponseEntity<SalesAgentDashboardDto> salesAgentDashboard() {
+        return ResponseEntity.ok(
+                dashboardService.getSalesAgentDashboard(SecurityUtils.currentUser().getId()));
+    }
 }

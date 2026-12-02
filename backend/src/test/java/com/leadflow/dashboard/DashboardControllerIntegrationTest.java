@@ -98,6 +98,21 @@ class DashboardControllerIntegrationTest {
                 .andExpect(jsonPath("$.agentPerformance").isArray());
     }
 
+    @Test
+    void salesAgentDashboardReturnsPersonalMetricsForSalesAgentAndForbidsOtherRoles() throws Exception {
+        mockMvc.perform(get("/api/dashboard/sales-agent")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/dashboard/sales-agent")
+                        .header("Authorization", "Bearer " + salesAgentToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.assignedLeads").isNumber())
+                .andExpect(jsonPath("$.quotesGenerated").isNumber())
+                .andExpect(jsonPath("$.conversionRate").isNumber())
+                .andExpect(jsonPath("$.recentFollowUps").isArray());
+    }
+
     private User ensureUser(String email, Role role) {
         return userRepository.findByEmailIgnoreCase(email).orElseGet(() -> {
             User user = new User();
