@@ -145,9 +145,10 @@ export default function UnderwritingQueuePage() {
                     <td>{item.contactName}</td>
                     <td>
                       <StatusBadge
-                        status={item.quote.productCode}
                         variant={PRODUCT_BADGE_VARIANTS[item.quote.productCode] || 'neutral'}
-                      />
+                      >
+                        {item.quote.productCode}
+                      </StatusBadge>
                     </td>
                     <td>{item.quote.coverageAmount}</td>
                     <td>{item.quote.calculatedPremium}</td>

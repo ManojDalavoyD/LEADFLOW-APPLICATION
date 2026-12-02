@@ -64,6 +64,9 @@ class LeadControllerIntegrationTest {
     private AuditLogRepository auditLogRepository;
 
     @Autowired
+    private com.leadflow.TestDbCleaner testDbCleaner;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     @Autowired
@@ -83,13 +86,7 @@ class LeadControllerIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        auditLogRepository.deleteAll();
-        leadActivityRepository.deleteAll();
-        leadRepository.deleteAll();
-        contactRepository.deleteAll();
-        campaignRepository.deleteAll();
-        productRepository.deleteAll();
-        userRepository.deleteAll();
+        testDbCleaner.cleanAll();
 
         admin = saveUser("Admin", "admin@leadflow.test", Role.ADMIN);
         marketingManager = saveUser("MM", "mm@leadflow.test", Role.MARKETING_MANAGER);

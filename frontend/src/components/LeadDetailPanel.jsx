@@ -370,7 +370,6 @@ export default function LeadDetailPanel({
                     <td>v{q.pricingRuleVersion}</td>
                     <td>
                       <StatusBadge
-                        status={q.status}
                         variant={
                           q.status === 'APPROVED' || q.status === 'ACCEPTED'
                             ? 'success'
@@ -378,7 +377,9 @@ export default function LeadDetailPanel({
                               ? 'danger'
                               : 'warning'
                         }
-                      />
+                      >
+                        {q.status}
+                      </StatusBadge>
                     </td>
                     <td>{q.expiresAt ? new Date(q.expiresAt).toLocaleDateString() : '—'}</td>
                     {canManage && lead.status !== 'CONVERTED' && lead.status !== 'LOST' && (

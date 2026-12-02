@@ -13,7 +13,7 @@ WORKDIR /app
 
 RUN addgroup -S leadflow && adduser -S leadflow -G leadflow
 COPY --from=build /app/target/*.jar app.jar
-RUN chown leadflow:leadflow app.jar
+RUN mkdir -p /app/storage && chown -R leadflow:leadflow /app/app.jar /app/storage
 
 USER leadflow
 EXPOSE 8080

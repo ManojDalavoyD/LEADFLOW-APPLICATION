@@ -99,6 +99,9 @@ class PublicResponseControllerIntegrationTest {
     private LeadActivityRepository leadActivityRepository;
 
     @Autowired
+    private com.leadflow.TestDbCleaner testDbCleaner;
+
+    @Autowired
     private SystemSettingRepository systemSettingRepository;
 
     private Campaign campaign;
@@ -109,19 +112,7 @@ class PublicResponseControllerIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        auditLogRepository.deleteAll();
-        responseRepository.deleteAll();
-        leadActivityRepository.deleteAll();
-        leadRepository.deleteAll();
-        systemSettingRepository.deleteAll();
-        campaignEventRepository.deleteAll();
-        emailMessageRepository.deleteAll();
-        actionTokenRepository.deleteAll();
-        recipientRepository.deleteAll();
-        contactRepository.deleteAll();
-        campaignRepository.deleteAll();
-        productRepository.deleteAll();
-        userRepository.deleteAll();
+        testDbCleaner.cleanAll();
 
         salesAgent1 = new User();
         salesAgent1.setFullName("Sales Agent One");
