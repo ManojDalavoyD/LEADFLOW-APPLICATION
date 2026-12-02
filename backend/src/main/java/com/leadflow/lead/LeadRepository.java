@@ -56,4 +56,13 @@ public interface LeadRepository extends JpaRepository<Lead, Long> {
     long countByAssignedAgentId(Long assignedAgentId);
 
     long countByAssignedAgentIdAndStatus(Long assignedAgentId, LeadStatus status);
+
+    long countByCampaignId(Long campaignId);
+
+    long countByCampaignCreatedByIdAndAssignedAgentId(Long ownerId, Long assignedAgentId);
+
+    long countByCampaignCreatedByIdAndAssignedAgentIdAndStatus(
+            Long ownerId,
+            Long assignedAgentId,
+            LeadStatus status);
 }

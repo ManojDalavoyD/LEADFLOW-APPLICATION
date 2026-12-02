@@ -22,6 +22,16 @@ public interface CampaignEventRepository extends JpaRepository<CampaignEvent, Lo
     long countDistinctRecipientByEventType(@Param("eventType") CampaignEventType eventType);
 
     @Query("""
+            select count(distinct e.recipient.id) from CampaignEvent e
+            where e.campaign.id = :campaignId
+              and e.eventType = :eventType
+              and e.recipient is not null
+            """)
+    long countDistinctRecipientByCampaignIdAndEventType(
+            @Param("campaignId") Long campaignId,
+            @Param("eventType") CampaignEventType eventType);
+
+    @Query("""
             select e from CampaignEvent e
             join fetch e.campaign c
             order by e.occurredAt desc, e.id desc

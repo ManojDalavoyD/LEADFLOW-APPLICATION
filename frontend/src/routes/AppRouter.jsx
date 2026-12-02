@@ -3,6 +3,7 @@ import AppLayout from '../layouts/AppLayout';
 import PublicLayout from '../layouts/PublicLayout';
 import AdminDashboardPage from '../pages/admin/AdminDashboardPage';
 import AdminUsersPage from '../pages/admin/AdminUsersPage';
+import CampaignManagerDashboardPage from '../pages/campaign-manager/CampaignManagerDashboardPage';
 import CampaignsPage from '../pages/campaign-manager/CampaignsPage';
 import MarketingDashboardPage from '../pages/marketing-manager/MarketingDashboardPage';
 import MarketingTeamPage from '../pages/marketing-manager/MarketingTeamPage';
@@ -47,6 +48,7 @@ export default function AppRouter() {
 
           <Route element={<ProtectedRoute allowedRoles={[ROLES.CAMPAIGN_MANAGER]} />}>
             <Route path="/campaigns" element={<CampaignsPage />} />
+            <Route path="/campaigns/dashboard" element={<CampaignManagerDashboardPage />} />
           </Route>
 
           <Route element={<ProtectedRoute allowedRoles={[ROLES.SALES_AGENT]} />}>

@@ -9,3 +9,8 @@ export async function fetchMarketingManagerDashboardApi() {
   const response = await httpClient.get('/api/dashboard/marketing-manager');
   return response.data;
 }
+
+export async function fetchCampaignManagerDashboardApi() {
+  const response = await httpClient.get('/api/dashboard/campaign-manager');
+  return response.data;
+}

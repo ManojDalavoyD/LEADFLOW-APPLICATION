@@ -10,4 +10,6 @@ public interface ConversionRepository extends JpaRepository<Conversion, Long> {
     boolean existsByLeadId(Long leadId);
 
     boolean existsByQuoteId(Long quoteId);
+
+    long countByLeadCampaignId(Long campaignId);
 }

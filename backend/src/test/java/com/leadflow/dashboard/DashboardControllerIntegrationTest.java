@@ -36,15 +36,18 @@ class DashboardControllerIntegrationTest {
 
     private String adminToken;
     private String marketingManagerToken;
+    private String campaignManagerToken;
     private String salesAgentToken;
 
     @BeforeEach
     void setUp() {
         User admin = ensureUser("dash.admin@leadflow.test", Role.ADMIN);
         User mm = ensureUser("dash.mm@leadflow.test", Role.MARKETING_MANAGER);
+        User cm = ensureUser("dash.cm@leadflow.test", Role.CAMPAIGN_MANAGER);
         User agent = ensureUser("dash.agent@leadflow.test", Role.SALES_AGENT);
         adminToken = jwtService.generateToken(admin);
         marketingManagerToken = jwtService.generateToken(mm);
+        campaignManagerToken = jwtService.generateToken(cm);
         salesAgentToken = jwtService.generateToken(agent);
     }
 
@@ -78,6 +81,20 @@ class DashboardControllerIntegrationTest {
                 .andExpect(jsonPath("$.totalCampaigns").isNumber())
                 .andExpect(jsonPath("$.deliveryRate").isNumber())
                 .andExpect(jsonPath("$.responseRate").isNumber())
+                .andExpect(jsonPath("$.agentPerformance").isArray());
+    }
+
+    @Test
+    void campaignManagerDashboardReturnsMetricsForCampaignManagerAndForbidsOtherRoles() throws Exception {
+        mockMvc.perform(get("/api/dashboard/campaign-manager")
+                        .header("Authorization", "Bearer " + salesAgentToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/dashboard/campaign-manager")
+                        .header("Authorization", "Bearer " + campaignManagerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalCampaigns").isNumber())
+                .andExpect(jsonPath("$.campaigns").isArray())
                 .andExpect(jsonPath("$.agentPerformance").isArray());
     }
 

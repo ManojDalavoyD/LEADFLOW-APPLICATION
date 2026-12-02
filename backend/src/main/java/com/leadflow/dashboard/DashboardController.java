@@ -1,5 +1,6 @@
 package com.leadflow.dashboard;
 
+import com.leadflow.security.SecurityUtils;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -29,5 +30,12 @@ public class DashboardController {
     @PreAuthorize("hasRole('MARKETING_MANAGER')")
     public ResponseEntity<MarketingManagerDashboardDto> marketingManagerDashboard() {
         return ResponseEntity.ok(dashboardService.getMarketingManagerDashboard());
+    }
+
+    @GetMapping("/campaign-manager")
+    @PreAuthorize("hasRole('CAMPAIGN_MANAGER')")
+    public ResponseEntity<CampaignManagerDashboardDto> campaignManagerDashboard() {
+        return ResponseEntity.ok(
+                dashboardService.getCampaignManagerDashboard(SecurityUtils.currentUser().getId()));
     }
 }
