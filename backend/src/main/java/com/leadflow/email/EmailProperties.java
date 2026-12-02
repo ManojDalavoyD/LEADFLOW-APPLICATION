@@ -9,6 +9,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public class EmailProperties {
 
     private String provider = "smtp";
+    private String smtpProviderName = "MAILPIT";
     private String fromAddress = "no-reply@leadflow.local";
     private String fromName = "LeadFlow Insurance";
     private String webhookSecret = "leadflow-local-webhook-secret";
@@ -19,6 +20,14 @@ public class EmailProperties {
 
     public void setProvider(String provider) {
         this.provider = provider;
+    }
+
+    public String getSmtpProviderName() {
+        return smtpProviderName;
+    }
+
+    public void setSmtpProviderName(String smtpProviderName) {
+        this.smtpProviderName = smtpProviderName;
     }
 
     public String getFromAddress() {

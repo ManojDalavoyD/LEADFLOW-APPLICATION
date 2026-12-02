@@ -45,7 +45,7 @@ public class SmtpEmailService implements EmailService {
             if (messageId == null || messageId.isBlank()) {
                 messageId = "smtp-" + UUID.randomUUID();
             }
-            return new EmailDispatchResult("MAILPIT", messageId);
+            return new EmailDispatchResult(properties.getSmtpProviderName(), messageId);
         } catch (MessagingException | UnsupportedEncodingException | MailException ex) {
             throw new BusinessException(
                     HttpStatus.BAD_GATEWAY,
