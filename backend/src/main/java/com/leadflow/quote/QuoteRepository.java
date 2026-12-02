@@ -35,4 +35,17 @@ public interface QuoteRepository extends JpaRepository<Quote, Long> {
             where q.id = :id
             """)
     Optional<Quote> findWithDetailsById(@Param("id") Long id);
+
+    @Query("""
+            select q from Quote q
+            join fetch q.lead l
+            join fetch l.contact c
+            left join fetch l.assignedAgent a
+            left join fetch l.campaign camp
+            join fetch q.product p
+            join fetch q.createdBy cb
+            where q.status = :status
+            order by q.createdAt asc, q.id asc
+            """)
+    List<Quote> findWithDetailsByStatusOrderByCreatedAtAsc(@Param("status") QuoteStatus status);
 }
