@@ -83,6 +83,9 @@ class OwnershipSecurityIntegrationTest {
     private PasswordEncoder passwordEncoder;
 
     @Autowired
+    private com.leadflow.TestDbCleaner testDbCleaner;
+
+    @Autowired
     private JwtService jwtService;
 
     private User marketingManager;
@@ -94,7 +97,7 @@ class OwnershipSecurityIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        userRepository.deleteAll();
+        testDbCleaner.cleanAll();
         marketingManager = save("MM", "mm@leadflow.test", Role.MARKETING_MANAGER, null);
         cmA = save("CM-A", "cma@leadflow.test", Role.CAMPAIGN_MANAGER, marketingManager);
         cmB = save("CM-B", "cmb@leadflow.test", Role.CAMPAIGN_MANAGER, marketingManager);

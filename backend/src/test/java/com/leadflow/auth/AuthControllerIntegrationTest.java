@@ -33,6 +33,9 @@ class AuthControllerIntegrationTest {
     private ObjectMapper objectMapper;
 
     @Autowired
+    private com.leadflow.TestDbCleaner testDbCleaner;
+
+    @Autowired
     private UserRepository userRepository;
 
     @Autowired
@@ -40,7 +43,7 @@ class AuthControllerIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        userRepository.deleteAll();
+        testDbCleaner.cleanAll();
 
         User active = new User();
         active.setFullName("Active Agent");

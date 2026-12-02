@@ -71,6 +71,9 @@ class EmailWebhookControllerIntegrationTest {
     private RecipientTokenService tokenService;
 
     @Autowired
+    private com.leadflow.TestDbCleaner testDbCleaner;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     private Campaign campaign;
@@ -79,14 +82,7 @@ class EmailWebhookControllerIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        campaignEventRepository.deleteAll();
-        emailMessageRepository.deleteAll();
-        actionTokenRepository.deleteAll();
-        recipientRepository.deleteAll();
-        contactRepository.deleteAll();
-        campaignRepository.deleteAll();
-        productRepository.deleteAll();
-        userRepository.deleteAll();
+        testDbCleaner.cleanAll();
 
         User owner = new User();
         owner.setFullName("Owner CM");
