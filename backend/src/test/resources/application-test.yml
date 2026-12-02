@@ -29,3 +29,8 @@ app:
     from-address: no-reply@leadflow.test
     from-name: LeadFlow Test
     webhook-secret: test-webhook-secret
+
+management:
+  health:
+    mail:
+      enabled: false
