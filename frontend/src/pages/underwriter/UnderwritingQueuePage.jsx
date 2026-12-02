@@ -129,6 +129,8 @@ export default function UnderwritingQueuePage() {
                 <tr>
                   <th>Quote #</th>
                   <th>Customer</th>
+                  <th>Campaign</th>
+                  <th>Campaign Manager</th>
                   <th>Product</th>
                   <th>Coverage</th>
                   <th>Premium</th>
@@ -144,13 +146,43 @@ export default function UnderwritingQueuePage() {
                     <td>{item.quote.quoteNumber}</td>
                     <td>{item.contactName}</td>
                     <td>
+                      {item.campaignCode ? (
+                        <div>
+                          <div style={{ fontWeight: 600 }}>{item.campaignCode}</div>
+                          <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                            {item.campaignName}
+                          </div>
+                        </div>
+                      ) : (
+                        'Direct'
+                      )}
+                    </td>
+                    <td>
+                      {item.campaignManagerName ? (
+                        <div>
+                          <div>{item.campaignManagerName}</div>
+                          <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                            {item.campaignManagerEmail}
+                          </div>
+                        </div>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                    <td>
                       <StatusBadge
-                        status={item.quote.productCode}
                         variant={PRODUCT_BADGE_VARIANTS[item.quote.productCode] || 'neutral'}
-                      />
+                      >
+                        {item.quote.productCode}
+                      </StatusBadge>
                     </td>
                     <td>{item.quote.coverageAmount}</td>
-                    <td>{item.quote.calculatedPremium}</td>
+                    <td>
+                      {item.quote.calculatedPremium}{' '}
+                      {item.exceedsThreshold && (
+                        <StatusBadge variant="warning">Exceeds Threshold</StatusBadge>
+                      )}
+                    </td>
                     <td>{item.quote.thresholdSnapshot}</td>
                     <td>{item.assignedAgentName || '—'}</td>
                     <td>
@@ -189,6 +221,10 @@ export default function UnderwritingQueuePage() {
               <div style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>
                 {selectedItem.contactName} • {selectedItem.quote.productName} • Rule v
                 {selectedItem.quote.pricingRuleVersion}
+                {selectedItem.campaignCode ? ` • Campaign ${selectedItem.campaignCode}` : ''}
+                {selectedItem.campaignManagerName
+                  ? ` • Manager: ${selectedItem.campaignManagerName} (${selectedItem.campaignManagerEmail})`
+                  : ''}
               </div>
             </div>
             <button

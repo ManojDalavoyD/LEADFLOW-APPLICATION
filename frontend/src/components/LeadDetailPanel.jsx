@@ -194,6 +194,11 @@ export default function LeadDetailPanel({
             {lead.campaignCode ? `${lead.campaignCode} — ${lead.campaignName}` : 'Direct Lead'}
           </div>
           <div style={{ fontSize: '0.88rem' }}>Product: {lead.productName}</div>
+          {lead.campaignManagerName && (
+            <div style={{ fontSize: '0.88rem' }}>
+              Campaign Manager: {lead.campaignManagerName} ({lead.campaignManagerEmail})
+            </div>
+          )}
           <div style={{ fontSize: '0.88rem' }}>
             Assigned Agent: {lead.assignedAgentName || 'Unassigned'}
           </div>
@@ -370,7 +375,6 @@ export default function LeadDetailPanel({
                     <td>v{q.pricingRuleVersion}</td>
                     <td>
                       <StatusBadge
-                        status={q.status}
                         variant={
                           q.status === 'APPROVED' || q.status === 'ACCEPTED'
                             ? 'success'
@@ -378,7 +382,9 @@ export default function LeadDetailPanel({
                               ? 'danger'
                               : 'warning'
                         }
-                      />
+                      >
+                        {q.status}
+                      </StatusBadge>
                     </td>
                     <td>{q.expiresAt ? new Date(q.expiresAt).toLocaleDateString() : '—'}</td>
                     {canManage && lead.status !== 'CONVERTED' && lead.status !== 'LOST' && (

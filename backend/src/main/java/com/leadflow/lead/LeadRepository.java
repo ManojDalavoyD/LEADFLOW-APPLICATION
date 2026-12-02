@@ -1,6 +1,7 @@
 package com.leadflow.lead;
 
 import com.leadflow.product.ProductCode;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -65,4 +66,12 @@ public interface LeadRepository extends JpaRepository<Lead, Long> {
             Long ownerId,
             Long assignedAgentId,
             LeadStatus status);
+
+    boolean existsByCampaignIdAndAssignedAgentId(Long campaignId, Long assignedAgentId);
+
+    @EntityGraph(attributePaths = {"contact", "campaign", "campaign.createdBy", "product", "assignedAgent"})
+    List<Lead> findAllWithDetailsByCampaignIdOrderByCreatedAtDesc(Long campaignId);
+
+    @EntityGraph(attributePaths = {"contact", "campaign", "campaign.createdBy", "product", "assignedAgent"})
+    List<Lead> findAllWithDetailsByAssignedAgentIdAndCampaignIsNotNullOrderByCreatedAtDesc(Long assignedAgentId);
 }

@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import java.util.List;
 
 /**
  * REST endpoints for campaign creation, listing, detail retrieval, and editable-state updates.
@@ -25,9 +26,14 @@ import org.springframework.web.bind.annotation.RestController;
 public class CampaignController {
 
     private final CampaignService campaignService;
+    private final CampaignRelationshipService campaignRelationshipService;
 
-    public CampaignController(CampaignService campaignService) {
+    public CampaignController(
+            CampaignService campaignService,
+            CampaignRelationshipService campaignRelationshipService
+    ) {
         this.campaignService = campaignService;
+        this.campaignRelationshipService = campaignRelationshipService;
     }
 
     @GetMapping
@@ -52,6 +58,14 @@ public class CampaignController {
         return ResponseEntity.status(HttpStatus.CREATED).body(campaignService.createCampaign(actor, request));
     }
 
+    @GetMapping("/assigned")
+    @PreAuthorize("hasRole('SALES_AGENT')")
+    public ResponseEntity<List<AssignedCampaignDto>> getAssignedCampaigns(
+            @AuthenticationPrincipal LeadFlowUserDetails actor
+    ) {
+        return ResponseEntity.ok(campaignRelationshipService.getAssignedCampaignsForAgent(actor));
+    }
+
     @GetMapping("/{id}")
     @PreAuthorize("hasAnyRole('ADMIN', 'MARKETING_MANAGER', 'CAMPAIGN_MANAGER')")
     public ResponseEntity<CampaignDto> getCampaign(
@@ -59,6 +73,15 @@ public class CampaignController {
             @PathVariable Long id
     ) {
         return ResponseEntity.ok(campaignService.getCampaign(actor, id));
+    }
+
+    @GetMapping("/{id}/relationships")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MARKETING_MANAGER', 'CAMPAIGN_MANAGER', 'SALES_AGENT')")
+    public ResponseEntity<CampaignRelationshipsDto> getCampaignRelationships(
+            @AuthenticationPrincipal LeadFlowUserDetails actor,
+            @PathVariable Long id
+    ) {
+        return ResponseEntity.ok(campaignRelationshipService.getCampaignRelationships(actor, id));
     }
 
     @PutMapping("/{id}")

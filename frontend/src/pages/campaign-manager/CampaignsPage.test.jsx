@@ -39,6 +39,14 @@ vi.mock('../../api/campaignsApi', () => ({
     respondedCount: 0,
     unsubscribedCount: 0,
   }),
+  fetchCampaignRelationshipsApi: vi.fn().mockResolvedValue({
+    campaign: null,
+    campaignManager: { id: 10, fullName: 'Rohan CampaignLead', email: 'campaign.manager1@leadflow.local' },
+    assignedSalesAgents: [],
+    leads: [],
+    customers: [],
+  }),
+  fetchAssignedCampaignsApi: vi.fn().mockResolvedValue([]),
 }));
 
 describe('CampaignsPage', () => {

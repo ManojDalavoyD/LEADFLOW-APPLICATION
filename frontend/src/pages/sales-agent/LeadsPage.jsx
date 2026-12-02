@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { fetchAssignedCampaignsApi } from '../../api/campaignsApi';
 import { fetchSalesAgentDashboardApi } from '../../api/dashboardApi';
 import { fetchLeadByIdApi, fetchLeadsApi } from '../../api/leadsApi';
 import AlertBanner from '../../components/AlertBanner';
@@ -47,6 +48,7 @@ export default function LeadsPage() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState('');
   const [agentDashboard, setAgentDashboard] = useState(null);
+  const [assignedCampaigns, setAssignedCampaigns] = useState([]);
 
   const loadLeads = useCallback(async () => {
     setLoading(true);
@@ -101,6 +103,9 @@ export default function LeadsPage() {
     fetchSalesAgentDashboardApi()
       .then((data) => setAgentDashboard(data))
       .catch(() => setAgentDashboard(null));
+    fetchAssignedCampaignsApi()
+      .then((data) => setAssignedCampaigns(Array.isArray(data) ? data : []))
+      .catch(() => setAssignedCampaigns([]));
   }, [isSalesAgent]);
 
   const handleSearchSubmit = (event) => {
@@ -267,6 +272,83 @@ export default function LeadsPage() {
         </section>
       )}
 
+      {isSalesAgent && assignedCampaigns.length > 0 && (
+        <section className="lf-card" aria-label="My Assigned Campaigns">
+          <h2 style={{ margin: '0 0 0.75rem 0', fontSize: '1.05rem', color: 'var(--brand-navy)' }}>
+            My Assigned Campaigns &amp; Customers
+          </h2>
+          <div style={{ display: 'grid', gap: '0.85rem' }}>
+            {assignedCampaigns.map((camp) => (
+              <div
+                key={camp.campaignId}
+                style={{
+                  padding: '0.75rem',
+                  borderRadius: '8px',
+                  border: '1px solid var(--border-subtle, #dce5f0)',
+                  background: 'var(--bg-ivory)',
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: '0.5rem',
+                    marginBottom: '0.45rem',
+                  }}
+                >
+                  <div>
+                    <strong>{camp.campaignName}</strong> ({camp.campaignCode}) &middot;{' '}
+                    <StatusBadge variant={PRODUCT_BADGE_VARIANTS[camp.productCode] || 'neutral'}>
+                      {camp.productCode}
+                    </StatusBadge>
+                  </div>
+                  <div style={{ fontSize: '0.86rem', color: 'var(--text-muted)' }}>
+                    Campaign Manager: <strong>{camp.campaignManagerName}</strong> (
+                    {camp.campaignManagerEmail}) &middot; Leads: <strong>{camp.leadCount}</strong>{' '}
+                    &middot; Converted: <strong>{camp.convertedCount}</strong>
+                  </div>
+                </div>
+                <DataTable
+                  columns={[
+                    { key: 'fullName', header: 'Customer / Lead' },
+                    { key: 'email', header: 'Email' },
+                    {
+                      key: 'leadStatus',
+                      header: 'Lead Status',
+                      render: (row) => (
+                        <StatusBadge variant={LEAD_STATUS_VARIANTS[row.leadStatus] || 'neutral'}>
+                          {row.leadStatus}
+                        </StatusBadge>
+                      ),
+                    },
+                    {
+                      key: 'customerNumber',
+                      header: 'Customer #',
+                      render: (row) => row.customerNumber || '—',
+                    },
+                    {
+                      key: 'actions',
+                      header: 'Actions',
+                      render: (row) => (
+                        <button
+                          type="button"
+                          className="lf-btn lf-btn-secondary"
+                          onClick={() => handleViewDetail(row.leadId)}
+                        >
+                          View Details
+                        </button>
+                      ),
+                    },
+                  ]}
+                  rows={camp.leadsAndCustomers || []}
+                />
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {isSalesAgent && (agentDashboard?.recentFollowUps?.length ?? 0) > 0 && (
         <section className="lf-card">
           <h2 style={{ margin: '0 0 0.75rem 0', fontSize: '1.05rem', color: 'var(--brand-navy)' }}>
@@ -414,21 +496,68 @@ export default function LeadsPage() {
       </section>
 
       {(detailLoading || detailError || selectedLead) && (
-        <section className="lf-card">
-          {detailLoading && <LoadingSpinner label="Loading lead details..." />}
-          {detailError && <AlertBanner variant="danger" message={detailError} />}
-          {selectedLead && !detailLoading && (
-            <LeadDetailPanel
-              lead={selectedLead}
-              canManage={isSalesAgent}
-              onClose={() => setSelectedLead(null)}
-              onLeadUpdated={async (updatedLead) => {
-                setSelectedLead(updatedLead);
-                await loadLeads();
-              }}
-            />
-          )}
-        </section>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Lead and Customer Details"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !detailLoading) {
+              setSelectedLead(null);
+              setDetailError('');
+            }
+          }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.55)',
+            zIndex: 1000,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1.25rem',
+          }}
+        >
+          <div
+            className="lf-card"
+            style={{
+              width: '100%',
+              maxWidth: '880px',
+              maxHeight: '90vh',
+              overflowY: 'auto',
+              boxShadow: '0 20px 50px rgba(15, 23, 42, 0.28)',
+            }}
+          >
+            {detailLoading && <LoadingSpinner label="Loading lead details..." />}
+            {detailError && (
+              <div style={{ display: 'grid', gap: '0.75rem' }}>
+                <AlertBanner variant="danger" message={detailError} />
+                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                  <button
+                    type="button"
+                    className="lf-btn lf-btn-secondary"
+                    onClick={() => setDetailError('')}
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            )}
+            {selectedLead && !detailLoading && (
+              <LeadDetailPanel
+                lead={selectedLead}
+                canManage={isSalesAgent}
+                onClose={() => {
+                  setSelectedLead(null);
+                  setDetailError('');
+                }}
+                onLeadUpdated={async (updatedLead) => {
+                  setSelectedLead(updatedLead);
+                  await loadLeads();
+                }}
+              />
+            )}
+          </div>
+        </div>
       )}
     </div>
   );

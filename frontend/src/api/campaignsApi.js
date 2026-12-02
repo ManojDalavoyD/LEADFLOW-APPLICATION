@@ -91,3 +91,13 @@ export async function fetchCampaignEmailStatsApi(campaignId) {
   const response = await httpClient.get(`/api/campaigns/${campaignId}/email-statistics`);
   return response.data;
 }
+
+export async function fetchCampaignRelationshipsApi(campaignId) {
+  const response = await httpClient.get(`/api/campaigns/${campaignId}/relationships`);
+  return response.data;
+}
+
+export async function fetchAssignedCampaignsApi() {
+  const response = await httpClient.get('/api/campaigns/assigned');
+  return response.data;
+}

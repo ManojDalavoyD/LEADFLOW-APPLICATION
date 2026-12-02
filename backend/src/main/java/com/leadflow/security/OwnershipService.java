@@ -32,6 +32,24 @@ public class OwnershipService {
         throw forbidden("You do not have permission to view this campaign");
     }
 
+    public void requireCampaignRelationshipViewAccess(
+            LeadFlowUserDetails actor,
+            Long campaignCreatedById,
+            boolean assignedToCampaign
+    ) {
+        Role role = actor.getRole();
+        if (role == Role.ADMIN || role == Role.MARKETING_MANAGER) {
+            return;
+        }
+        if (role == Role.CAMPAIGN_MANAGER && Objects.equals(actor.getId(), campaignCreatedById)) {
+            return;
+        }
+        if (role == Role.SALES_AGENT && assignedToCampaign) {
+            return;
+        }
+        throw forbidden("You do not have permission to view relationships for this campaign");
+    }
+
     public void requireCampaignEditAccess(LeadFlowUserDetails actor, Long campaignCreatedById) {
         if (actor.getRole() == Role.CAMPAIGN_MANAGER && Objects.equals(actor.getId(), campaignCreatedById)) {
             return;

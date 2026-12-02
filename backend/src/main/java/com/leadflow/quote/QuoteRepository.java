@@ -17,6 +17,7 @@ public interface QuoteRepository extends JpaRepository<Quote, Long> {
             join fetch l.contact c
             left join fetch l.assignedAgent a
             left join fetch l.campaign camp
+            left join fetch camp.createdBy campMgr
             join fetch q.product p
             join fetch q.createdBy cb
             where l.id = :leadId
@@ -30,6 +31,7 @@ public interface QuoteRepository extends JpaRepository<Quote, Long> {
             join fetch l.contact c
             left join fetch l.assignedAgent a
             left join fetch l.campaign camp
+            left join fetch camp.createdBy campMgr
             join fetch q.product p
             join fetch q.createdBy cb
             where q.id = :id
@@ -42,6 +44,7 @@ public interface QuoteRepository extends JpaRepository<Quote, Long> {
             join fetch l.contact c
             left join fetch l.assignedAgent a
             left join fetch l.campaign camp
+            left join fetch camp.createdBy campMgr
             join fetch q.product p
             join fetch q.createdBy cb
             where q.status = :status

@@ -70,6 +70,9 @@ class ContactImportControllerIntegrationTest {
     private AuditLogRepository auditLogRepository;
 
     @Autowired
+    private com.leadflow.TestDbCleaner testDbCleaner;
+
+    @Autowired
     private StorageService storageService;
 
     @Autowired
@@ -84,13 +87,7 @@ class ContactImportControllerIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        auditLogRepository.deleteAll();
-        campaignRecipientRepository.deleteAll();
-        contactImportRepository.deleteAll();
-        contactRepository.deleteAll();
-        campaignRepository.deleteAll();
-        productRepository.deleteAll();
-        userRepository.deleteAll();
+        testDbCleaner.cleanAll();
 
         ownerCm = saveUser("Owner CM", "owner.cm@leadflow.test", Role.CAMPAIGN_MANAGER);
         otherCm = saveUser("Other CM", "other.cm@leadflow.test", Role.CAMPAIGN_MANAGER);
