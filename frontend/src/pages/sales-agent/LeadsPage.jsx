@@ -327,6 +327,19 @@ export default function LeadsPage() {
                       header: 'Customer #',
                       render: (row) => row.customerNumber || '—',
                     },
+                    {
+                      key: 'actions',
+                      header: 'Actions',
+                      render: (row) => (
+                        <button
+                          type="button"
+                          className="lf-btn lf-btn-secondary"
+                          onClick={() => handleViewDetail(row.leadId)}
+                        >
+                          View Details
+                        </button>
+                      ),
+                    },
                   ]}
                   rows={camp.leadsAndCustomers || []}
                 />
@@ -483,21 +496,68 @@ export default function LeadsPage() {
       </section>
 
       {(detailLoading || detailError || selectedLead) && (
-        <section className="lf-card">
-          {detailLoading && <LoadingSpinner label="Loading lead details..." />}
-          {detailError && <AlertBanner variant="danger" message={detailError} />}
-          {selectedLead && !detailLoading && (
-            <LeadDetailPanel
-              lead={selectedLead}
-              canManage={isSalesAgent}
-              onClose={() => setSelectedLead(null)}
-              onLeadUpdated={async (updatedLead) => {
-                setSelectedLead(updatedLead);
-                await loadLeads();
-              }}
-            />
-          )}
-        </section>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Lead and Customer Details"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !detailLoading) {
+              setSelectedLead(null);
+              setDetailError('');
+            }
+          }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.55)',
+            zIndex: 1000,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1.25rem',
+          }}
+        >
+          <div
+            className="lf-card"
+            style={{
+              width: '100%',
+              maxWidth: '880px',
+              maxHeight: '90vh',
+              overflowY: 'auto',
+              boxShadow: '0 20px 50px rgba(15, 23, 42, 0.28)',
+            }}
+          >
+            {detailLoading && <LoadingSpinner label="Loading lead details..." />}
+            {detailError && (
+              <div style={{ display: 'grid', gap: '0.75rem' }}>
+                <AlertBanner variant="danger" message={detailError} />
+                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                  <button
+                    type="button"
+                    className="lf-btn lf-btn-secondary"
+                    onClick={() => setDetailError('')}
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            )}
+            {selectedLead && !detailLoading && (
+              <LeadDetailPanel
+                lead={selectedLead}
+                canManage={isSalesAgent}
+                onClose={() => {
+                  setSelectedLead(null);
+                  setDetailError('');
+                }}
+                onLeadUpdated={async (updatedLead) => {
+                  setSelectedLead(updatedLead);
+                  await loadLeads();
+                }}
+              />
+            )}
+          </div>
+        </div>
       )}
     </div>
   );
