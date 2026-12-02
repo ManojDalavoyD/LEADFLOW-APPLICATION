@@ -39,3 +39,19 @@ export const CAMPAIGN_STATUS_VARIANTS = {
   COMPLETED: 'info',
   CANCELLED: 'danger',
 };
+
+export const LEAD_STATUSES = ['NEW', 'CONTACTED', 'QUOTED', 'CONVERTED', 'LOST'];
+
+export const LEAD_STATUS_VARIANTS = {
+  NEW: 'info',
+  CONTACTED: 'warning',
+  QUOTED: 'info',
+  CONVERTED: 'success',
+  LOST: 'danger',
+};
+
+export const PRODUCT_BADGE_VARIANTS = {
+  HEALTH: 'success',
+  MOTOR: 'info',
+  LIFE: 'warning',
+};
