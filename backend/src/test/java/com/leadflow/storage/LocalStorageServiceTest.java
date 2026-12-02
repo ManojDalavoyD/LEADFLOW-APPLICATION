@@ -41,5 +41,10 @@ class LocalStorageServiceTest {
         assertThatThrownBy(() -> service.load("../secret.txt"))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getCode()).isEqualTo("INVALID_STORAGE_KEY"));
+
+        assertThatThrownBy(() -> service.delete("../bad.csv"))
+                .isInstanceOf(BusinessException.class);
+
+        service.delete("nonexistent/file.csv");
     }
 }
