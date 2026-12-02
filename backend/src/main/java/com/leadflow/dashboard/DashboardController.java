@@ -24,4 +24,10 @@ public class DashboardController {
     public ResponseEntity<AdminDashboardDto> adminDashboard() {
         return ResponseEntity.ok(dashboardService.getAdminDashboard());
     }
+
+    @GetMapping("/marketing-manager")
+    @PreAuthorize("hasRole('MARKETING_MANAGER')")
+    public ResponseEntity<MarketingManagerDashboardDto> marketingManagerDashboard() {
+        return ResponseEntity.ok(dashboardService.getMarketingManagerDashboard());
+    }
 }

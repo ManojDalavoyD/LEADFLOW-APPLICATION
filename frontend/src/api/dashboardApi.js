@@ -4,3 +4,8 @@ export async function fetchAdminDashboardApi() {
   const response = await httpClient.get('/api/dashboard/admin');
   return response.data;
 }
+
+export async function fetchMarketingManagerDashboardApi() {
+  const response = await httpClient.get('/api/dashboard/marketing-manager');
+  return response.data;
+}

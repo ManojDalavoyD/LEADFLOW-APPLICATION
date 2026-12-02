@@ -6,12 +6,17 @@ import static org.mockito.Mockito.when;
 
 import com.leadflow.campaign.Campaign;
 import com.leadflow.campaign.CampaignRepository;
+import com.leadflow.campaign.CampaignStatus;
 import com.leadflow.conversion.ConversionRepository;
 import com.leadflow.email.CampaignEvent;
 import com.leadflow.email.CampaignEventRepository;
 import com.leadflow.email.CampaignEventType;
 import com.leadflow.lead.LeadRepository;
+import com.leadflow.lead.LeadStatus;
 import com.leadflow.quote.QuoteRepository;
+import com.leadflow.recipient.CampaignRecipientRepository;
+import com.leadflow.user.Role;
+import com.leadflow.user.User;
 import com.leadflow.user.UserRepository;
 import java.time.Instant;
 import java.util.List;
@@ -29,6 +34,9 @@ class DashboardServiceTest {
 
     @Mock
     private CampaignRepository campaignRepository;
+
+    @Mock
+    private CampaignRecipientRepository campaignRecipientRepository;
 
     @Mock
     private LeadRepository leadRepository;
@@ -49,6 +57,7 @@ class DashboardServiceTest {
         service = new DashboardService(
                 userRepository,
                 campaignRepository,
+                campaignRecipientRepository,
                 leadRepository,
                 quoteRepository,
                 conversionRepository,
@@ -87,5 +96,42 @@ class DashboardServiceTest {
         assertThat(dto.totalConversions()).isEqualTo(6L);
         assertThat(dto.recentCampaignActivity()).hasSize(1);
         assertThat(dto.recentCampaignActivity().getFirst().campaignName()).isEqualTo("Health Q4");
+    }
+
+    @Test
+    void getMarketingManagerDashboardCalculatesRatesWithoutCountingRawClicksAsResponses() {
+        when(campaignRepository.count()).thenReturn(5L);
+        when(campaignRepository.countByStatus(CampaignStatus.PENDING_APPROVAL)).thenReturn(2L);
+        when(campaignRecipientRepository.count()).thenReturn(200L);
+        when(campaignEventRepository.countByEventType(CampaignEventType.EMAIL_SENT)).thenReturn(100L);
+        when(campaignEventRepository.countByEventType(CampaignEventType.EMAIL_DELIVERED)).thenReturn(90L);
+        when(campaignEventRepository.countByEventType(CampaignEventType.EMAIL_BOUNCED)).thenReturn(10L);
+        when(campaignEventRepository.countDistinctRecipientByEventType(CampaignEventType.LINK_CLICKED))
+                .thenReturn(45L);
+        when(campaignEventRepository.countDistinctRecipientByEventType(CampaignEventType.FORM_SUBMITTED))
+                .thenReturn(20L);
+        when(leadRepository.count()).thenReturn(16L);
+        when(quoteRepository.count()).thenReturn(10L);
+        when(conversionRepository.count()).thenReturn(4L);
+
+        User agent = new User();
+        agent.setId(7L);
+        agent.setFullName("Agent One");
+        agent.setRole(Role.SALES_AGENT);
+        when(userRepository.findByRoleAndActiveOrderByIdAsc(Role.SALES_AGENT, true))
+                .thenReturn(List.of(agent));
+        when(leadRepository.countByAssignedAgentId(7L)).thenReturn(16L);
+        when(leadRepository.countByAssignedAgentIdAndStatus(7L, LeadStatus.CONVERTED)).thenReturn(4L);
+
+        MarketingManagerDashboardDto dto = service.getMarketingManagerDashboard();
+
+        assertThat(dto.deliveryRate()).isEqualTo(90.0);
+        assertThat(dto.bounceRate()).isEqualTo(10.0);
+        assertThat(dto.uniqueClickRate()).isEqualTo(50.0);
+        assertThat(dto.responseRate()).isEqualTo(10.0);
+        assertThat(dto.leadGenerationRate()).isEqualTo(80.0);
+        assertThat(dto.conversionRate()).isEqualTo(25.0);
+        assertThat(dto.agentPerformance()).hasSize(1);
+        assertThat(dto.agentPerformance().getFirst().conversionRate()).isEqualTo(25.0);
     }
 }
