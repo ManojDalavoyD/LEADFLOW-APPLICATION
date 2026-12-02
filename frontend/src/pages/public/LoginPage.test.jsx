@@ -72,11 +72,11 @@ describe('LoginPage', () => {
   });
 
   it.each([
-    ['ADMIN', 'Admin Workspace', 'Admin Dashboard', 3],
-    ['MARKETING_MANAGER', 'Marketing Manager Workspace', 'Marketing Dashboard', 4],
+    ['ADMIN', 'Admin Dashboard', 'Admin Dashboard', 4],
+    ['MARKETING_MANAGER', 'Marketing Dashboard', 'Marketing Dashboard', 5],
     ['CAMPAIGN_MANAGER', 'Campaign Management', 'Campaigns', 2],
     ['SALES_AGENT', 'Sales Agent Workspace', 'My Leads', 2],
-    ['UNDERWRITER', 'Underwriter Workspace', 'Underwriting Queue', 2],
+    ['UNDERWRITER', 'Underwriting Queue', 'Underwriting Queue', 2],
   ])('redirects %s to its role workspace and shows only its nav links', async (role, expectedHeading, expectedNav, expectedLinkCount) => {
     const user = userEvent.setup();
     authApi.loginApi.mockResolvedValueOnce({
@@ -103,7 +103,7 @@ describe('LoginPage', () => {
     await user.type(screen.getByLabelText('Password'), 'LeadFlow@123');
     await user.click(screen.getByRole('button', { name: 'Sign In' }));
 
-    expect(await screen.findByText(expectedHeading)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: expectedHeading })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: expectedNav })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Profile & Password' })).toBeInTheDocument();
     expect(screen.getAllByRole('link')).toHaveLength(expectedLinkCount);
