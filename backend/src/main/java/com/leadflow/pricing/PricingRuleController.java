@@ -26,9 +26,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class PricingRuleController {
 
     private final PricingRuleService pricingRuleService;
+    private final PremiumCalculationService premiumCalculationService;
 
-    public PricingRuleController(PricingRuleService pricingRuleService) {
+    public PricingRuleController(
+            PricingRuleService pricingRuleService,
+            PremiumCalculationService premiumCalculationService) {
         this.pricingRuleService = pricingRuleService;
+        this.premiumCalculationService = premiumCalculationService;
     }
 
     @GetMapping("/rules")
@@ -67,5 +71,16 @@ public class PricingRuleController {
         Long actorId = SecurityUtils.currentUser().getId();
         return ResponseEntity.ok(new ApprovalThresholdsDto(
                 pricingRuleService.updateApprovalThresholds(request.thresholds(), actorId)));
+    }
+
+    @PostMapping("/calculate")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MARKETING_MANAGER', 'SALES_AGENT', 'UNDERWRITER')")
+    public ResponseEntity<PremiumCalculationResult> calculatePremium(
+            @Valid @RequestBody PremiumCalculationRequest request) {
+        return ResponseEntity.ok(premiumCalculationService.calculate(
+                request.productCode(),
+                request.customerAge(),
+                request.coverageAmount(),
+                request.asOfDate()));
     }
 }

@@ -172,6 +172,40 @@ class PricingRuleControllerIntegrationTest {
                 .andExpect(status().isOk());
     }
 
+    @Test
+    void calculatesPremiumWithTransparentBreakdownAndRejectsOutOfBoundsInput() throws Exception {
+        mockMvc.perform(post("/api/pricing/calculate")
+                        .header("Authorization", "Bearer " + agentToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "productCode": "HEALTH",
+                                  "customerAge": 30,
+                                  "coverageAmount": 500000.00,
+                                  "asOfDate": "2026-12-02"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.productCode").value("HEALTH"))
+                .andExpect(jsonPath("$.basePremium").value(6500.0))
+                .andExpect(jsonPath("$.calculatedPremium").value(6500.0))
+                .andExpect(jsonPath("$.threshold").value(25000.0))
+                .andExpect(jsonPath("$.requiresUnderwriting").value(false));
+
+        mockMvc.perform(post("/api/pricing/calculate")
+                        .header("Authorization", "Bearer " + agentToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "productCode": "HEALTH",
+                                  "customerAge": 99,
+                                  "coverageAmount": 500000.00,
+                                  "asOfDate": "2026-12-02"
+                                }
+                                """))
+                .andExpect(status().isNotFound());
+    }
+
     private Product ensureProduct(ProductCode code, String name) {
         return productRepository.findByProductCode(code).orElseGet(() -> {
             Product product = new Product();
