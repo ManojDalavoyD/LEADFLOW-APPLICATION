@@ -1,10 +1,60 @@
 import { useCallback, useEffect, useState } from 'react';
+import { fetchAuditLogsApi } from '../../api/auditApi';
 import { fetchAdminDashboardApi } from '../../api/dashboardApi';
 import AlertBanner from '../../components/AlertBanner';
 import DashboardCard from '../../components/DashboardCard';
 import DataTable from '../../components/DataTable';
+import Pagination from '../../components/Pagination';
 import StatusBadge from '../../components/StatusBadge';
 import { getErrorMessage } from '../../utils/errorFormatter';
+
+function formatJsonDiff(value) {
+  if (!value || Object.keys(value).length === 0) {
+    return '—';
+  }
+  return JSON.stringify(value);
+}
+
+const AUDIT_COLUMNS = [
+  {
+    key: 'createdAt',
+    header: 'Timestamp',
+    render: (row) => (row.createdAt ? new Date(row.createdAt).toLocaleString() : '—'),
+  },
+  {
+    key: 'actorName',
+    header: 'Actor',
+    render: (row) => row.actorName || (row.actorUserId != null ? `User #${row.actorUserId}` : 'System'),
+  },
+  {
+    key: 'entityType',
+    header: 'Entity',
+    render: (row) => `${row.entityType} #${row.entityId}`,
+  },
+  {
+    key: 'action',
+    header: 'Action',
+    render: (row) => <StatusBadge variant="neutral">{row.action}</StatusBadge>,
+  },
+  {
+    key: 'oldValues',
+    header: 'Before',
+    render: (row) => (
+      <code style={{ fontSize: '0.78rem', wordBreak: 'break-word' }}>
+        {formatJsonDiff(row.oldValues)}
+      </code>
+    ),
+  },
+  {
+    key: 'newValues',
+    header: 'After',
+    render: (row) => (
+      <code style={{ fontSize: '0.78rem', wordBreak: 'break-word' }}>
+        {formatJsonDiff(row.newValues)}
+      </code>
+    ),
+  },
+];
 
 const ACTIVITY_COLUMNS = [
   { key: 'campaignName', header: 'Campaign' },
@@ -27,6 +77,23 @@ export default function AdminDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
+  const [auditFilters, setAuditFilters] = useState({
+    entityType: '',
+    action: '',
+    actorUserId: '',
+    fromDate: '',
+    toDate: '',
+  });
+  const [appliedFilters, setAppliedFilters] = useState({});
+  const [auditPage, setAuditPage] = useState(0);
+  const [auditData, setAuditData] = useState({
+    items: [],
+    page: 0,
+    totalPages: 0,
+    totalItems: 0,
+  });
+  const [auditLoading, setAuditLoading] = useState(false);
+
   const loadDashboard = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -40,9 +107,28 @@ export default function AdminDashboardPage() {
     }
   }, []);
 
+  const loadAuditLogs = useCallback(async () => {
+    setAuditLoading(true);
+    try {
+      const params = { page: auditPage, size: 10, ...appliedFilters };
+      const response = await fetchAuditLogsApi(params);
+      if (response && Array.isArray(response.items)) {
+        setAuditData(response);
+      }
+    } catch {
+      setAuditData({ items: [], page: 0, totalPages: 0, totalItems: 0 });
+    } finally {
+      setAuditLoading(false);
+    }
+  }, [auditPage, appliedFilters]);
+
   useEffect(() => {
     loadDashboard();
   }, [loadDashboard]);
+
+  useEffect(() => {
+    loadAuditLogs();
+  }, [loadAuditLogs]);
 
   return (
     <div style={{ display: 'grid', gap: '1.25rem' }}>
@@ -97,6 +183,125 @@ export default function AdminDashboardPage() {
           columns={ACTIVITY_COLUMNS}
           rows={data?.recentCampaignActivity ?? []}
           emptyMessage="No campaign activity recorded yet."
+        />
+      </div>
+
+      <div className="lf-card" style={{ display: 'grid', gap: '0.85rem' }}>
+        <h2 style={{ margin: 0, fontSize: '1.05rem', color: 'var(--brand-navy)' }}>
+          Audit Log Viewer
+        </h2>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const next = {};
+            if (auditFilters.entityType.trim()) next.entityType = auditFilters.entityType.trim();
+            if (auditFilters.action.trim()) next.action = auditFilters.action.trim();
+            if (auditFilters.actorUserId.trim()) next.actorUserId = Number(auditFilters.actorUserId);
+            if (auditFilters.fromDate) next.fromDate = auditFilters.fromDate;
+            if (auditFilters.toDate) next.toDate = auditFilters.toDate;
+            setAuditPage(0);
+            setAppliedFilters(next);
+          }}
+          style={{ display: 'flex', flexWrap: 'wrap', gap: '0.65rem', alignItems: 'flex-end' }}
+        >
+          <div className="lf-field" style={{ minWidth: '140px', marginBottom: 0 }}>
+            <label className="lf-label" htmlFor="audit-entity-type">
+              Entity Type
+            </label>
+            <input
+              id="audit-entity-type"
+              className="lf-input"
+              type="text"
+              value={auditFilters.entityType}
+              onChange={(e) =>
+                setAuditFilters((prev) => ({ ...prev, entityType: e.target.value }))
+              }
+              placeholder="e.g. QUOTE"
+            />
+          </div>
+          <div className="lf-field" style={{ minWidth: '160px', marginBottom: 0 }}>
+            <label className="lf-label" htmlFor="audit-action">
+              Action
+            </label>
+            <input
+              id="audit-action"
+              className="lf-input"
+              type="text"
+              value={auditFilters.action}
+              onChange={(e) => setAuditFilters((prev) => ({ ...prev, action: e.target.value }))}
+              placeholder="e.g. QUOTE_GENERATED"
+            />
+          </div>
+          <div className="lf-field" style={{ minWidth: '120px', marginBottom: 0 }}>
+            <label className="lf-label" htmlFor="audit-actor-id">
+              Actor ID
+            </label>
+            <input
+              id="audit-actor-id"
+              className="lf-input"
+              type="number"
+              value={auditFilters.actorUserId}
+              onChange={(e) =>
+                setAuditFilters((prev) => ({ ...prev, actorUserId: e.target.value }))
+              }
+              placeholder="User ID"
+            />
+          </div>
+          <div className="lf-field" style={{ minWidth: '140px', marginBottom: 0 }}>
+            <label className="lf-label" htmlFor="audit-from-date">
+              From Date
+            </label>
+            <input
+              id="audit-from-date"
+              className="lf-input"
+              type="date"
+              value={auditFilters.fromDate}
+              onChange={(e) => setAuditFilters((prev) => ({ ...prev, fromDate: e.target.value }))}
+            />
+          </div>
+          <div className="lf-field" style={{ minWidth: '140px', marginBottom: 0 }}>
+            <label className="lf-label" htmlFor="audit-to-date">
+              To Date
+            </label>
+            <input
+              id="audit-to-date"
+              className="lf-input"
+              type="date"
+              value={auditFilters.toDate}
+              onChange={(e) => setAuditFilters((prev) => ({ ...prev, toDate: e.target.value }))}
+            />
+          </div>
+          <button type="submit" className="lf-btn lf-btn-primary" disabled={auditLoading}>
+            Filter Logs
+          </button>
+          <button
+            type="button"
+            className="lf-btn lf-btn-secondary"
+            onClick={() => {
+              setAuditFilters({
+                entityType: '',
+                action: '',
+                actorUserId: '',
+                fromDate: '',
+                toDate: '',
+              });
+              setAuditPage(0);
+              setAppliedFilters({});
+            }}
+          >
+            Clear
+          </button>
+        </form>
+
+        <DataTable
+          columns={AUDIT_COLUMNS}
+          rows={auditData.items ?? []}
+          emptyMessage="No audit log entries match the current filters."
+        />
+        <Pagination
+          page={auditData.page ?? 0}
+          totalPages={auditData.totalPages ?? 0}
+          onPageChange={setAuditPage}
         />
       </div>
     </div>
