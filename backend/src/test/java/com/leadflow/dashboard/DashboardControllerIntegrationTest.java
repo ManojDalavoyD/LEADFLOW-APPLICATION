@@ -1,0 +1,77 @@
+package com.leadflow.dashboard;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.leadflow.security.JwtService;
+import com.leadflow.user.Role;
+import com.leadflow.user.User;
+import com.leadflow.user.UserRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class DashboardControllerIntegrationTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private JwtService jwtService;
+
+    private String adminToken;
+    private String salesAgentToken;
+
+    @BeforeEach
+    void setUp() {
+        User admin = ensureUser("dash.admin@leadflow.test", Role.ADMIN);
+        User agent = ensureUser("dash.agent@leadflow.test", Role.SALES_AGENT);
+        adminToken = jwtService.generateToken(admin);
+        salesAgentToken = jwtService.generateToken(agent);
+    }
+
+    @Test
+    void adminDashboardReturnsMetricsForAdminAndForbidsOtherRoles() throws Exception {
+        mockMvc.perform(get("/api/dashboard/admin")
+                        .header("Authorization", "Bearer " + salesAgentToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/dashboard/admin")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalUsers").isNumber())
+                .andExpect(jsonPath("$.activeUsers").isNumber())
+                .andExpect(jsonPath("$.totalCampaigns").isNumber())
+                .andExpect(jsonPath("$.totalLeads").isNumber())
+                .andExpect(jsonPath("$.totalQuotes").isNumber())
+                .andExpect(jsonPath("$.totalConversions").isNumber())
+                .andExpect(jsonPath("$.recentCampaignActivity").isArray());
+    }
+
+    private User ensureUser(String email, Role role) {
+        return userRepository.findByEmailIgnoreCase(email).orElseGet(() -> {
+            User user = new User();
+            user.setFullName(role.name() + " Dash User");
+            user.setEmail(email);
+            user.setPasswordHash(passwordEncoder.encode("Password@123"));
+            user.setRole(role);
+            user.setActive(true);
+            return userRepository.save(user);
+        });
+    }
+}
