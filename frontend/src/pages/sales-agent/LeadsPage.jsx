@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { fetchLeadByIdApi, fetchLeadsApi } from '../../api/leadsApi';
 import AlertBanner from '../../components/AlertBanner';
 import DataTable from '../../components/DataTable';
+import LeadDetailPanel from '../../components/LeadDetailPanel';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import Pagination from '../../components/Pagination';
 import StatusBadge from '../../components/StatusBadge';
@@ -366,46 +367,15 @@ export default function LeadsPage() {
           {detailLoading && <LoadingSpinner label="Loading lead details..." />}
           {detailError && <AlertBanner variant="danger" message={detailError} />}
           {selectedLead && !detailLoading && (
-            <div style={{ display: 'grid', gap: '0.75rem' }}>
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                }}
-              >
-                <h3 style={{ margin: 0, color: 'var(--brand-navy)' }}>
-                  Lead #{selectedLead.id} — {selectedLead.contactName}
-                </h3>
-                <button
-                  type="button"
-                  className="lf-btn lf-btn-secondary"
-                  onClick={() => setSelectedLead(null)}
-                >
-                  Close
-                </button>
-              </div>
-              <div style={{ fontSize: '0.92rem' }}>
-                <strong>Email:</strong> {selectedLead.contactEmail} • <strong>Phone:</strong>{' '}
-                {selectedLead.contactPhone} • <strong>Age:</strong> {selectedLead.contactAge} •{' '}
-                <strong>Location:</strong> {selectedLead.contactStateCode}{' '}
-                {selectedLead.contactPostalCode}
-              </div>
-              <div>
-                <strong>Activity Timeline:</strong>
-                {selectedLead.activities?.length ? (
-                  <ul style={{ margin: '0.4rem 0 0', paddingLeft: '1.25rem' }}>
-                    {selectedLead.activities.map((act) => (
-                      <li key={act.id}>
-                        <strong>{act.activityType}</strong>: {act.description}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <span> No activities recorded yet.</span>
-                )}
-              </div>
-            </div>
+            <LeadDetailPanel
+              lead={selectedLead}
+              canManage={isSalesAgent}
+              onClose={() => setSelectedLead(null)}
+              onLeadUpdated={async (updatedLead) => {
+                setSelectedLead(updatedLead);
+                await loadLeads();
+              }}
+            />
           )}
         </section>
       )}
