@@ -97,6 +97,9 @@ class RbacSecurityTest {
     private UserRepository userRepository;
 
     @Autowired
+    private com.leadflow.TestDbCleaner testDbCleaner;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     @Autowired
@@ -106,7 +109,7 @@ class RbacSecurityTest {
 
     @BeforeEach
     void setUp() {
-        userRepository.deleteAll();
+        testDbCleaner.cleanAll();
         tokensByRole.clear();
 
         for (Role role : Role.values()) {

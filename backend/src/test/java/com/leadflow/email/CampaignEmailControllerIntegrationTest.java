@@ -81,6 +81,9 @@ class CampaignEmailControllerIntegrationTest {
     private RecipientTokenService tokenService;
 
     @Autowired
+    private com.leadflow.TestDbCleaner testDbCleaner;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     @Autowired
@@ -94,15 +97,7 @@ class CampaignEmailControllerIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        auditLogRepository.deleteAll();
-        campaignEventRepository.deleteAll();
-        emailMessageRepository.deleteAll();
-        actionTokenRepository.deleteAll();
-        recipientRepository.deleteAll();
-        contactRepository.deleteAll();
-        campaignRepository.deleteAll();
-        productRepository.deleteAll();
-        userRepository.deleteAll();
+        testDbCleaner.cleanAll();
 
         ownerCm = new User();
         ownerCm.setFullName("Owner CM");

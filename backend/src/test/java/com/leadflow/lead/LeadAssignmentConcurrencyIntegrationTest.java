@@ -80,6 +80,9 @@ class LeadAssignmentConcurrencyIntegrationTest {
     private AuditLogRepository auditLogRepository;
 
     @Autowired
+    private com.leadflow.TestDbCleaner testDbCleaner;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     private Campaign campaign;
@@ -89,16 +92,7 @@ class LeadAssignmentConcurrencyIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        auditLogRepository.deleteAll();
-        responseRepository.deleteAll();
-        leadActivityRepository.deleteAll();
-        leadRepository.deleteAll();
-        systemSettingRepository.deleteAll();
-        recipientRepository.deleteAll();
-        contactRepository.deleteAll();
-        campaignRepository.deleteAll();
-        productRepository.deleteAll();
-        userRepository.deleteAll();
+        testDbCleaner.cleanAll();
 
         User owner = saveUser("Owner CM", "cm@leadflow.test", Role.CAMPAIGN_MANAGER, true);
         agent1 = saveUser("Agent One", "agent1@leadflow.test", Role.SALES_AGENT, true);

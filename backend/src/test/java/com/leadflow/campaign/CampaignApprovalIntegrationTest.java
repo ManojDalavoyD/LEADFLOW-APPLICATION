@@ -59,12 +59,12 @@ class CampaignApprovalIntegrationTest {
     private User campaignManager;
     private User marketingManager;
 
+    @Autowired
+    private com.leadflow.TestDbCleaner testDbCleaner;
+
     @BeforeEach
     void setUp() {
-        auditLogRepository.deleteAll();
-        campaignRepository.deleteAll();
-        productRepository.deleteAll();
-        userRepository.deleteAll();
+        testDbCleaner.cleanAll();
 
         campaignManager = saveUser("Rohan CM", "cm@leadflow.test", Role.CAMPAIGN_MANAGER);
         marketingManager = saveUser("Maya MM", "mm@leadflow.test", Role.MARKETING_MANAGER);
