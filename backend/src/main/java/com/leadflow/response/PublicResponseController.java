@@ -2,8 +2,10 @@ package com.leadflow.response;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -18,11 +20,33 @@ import org.springframework.web.bind.annotation.RestController;
 public class PublicResponseController {
 
     private final PublicResponseService responseService;
+    private final PublicCatalogService catalogService;
     private final PublicRateLimiter rateLimiter;
 
-    public PublicResponseController(PublicResponseService responseService, PublicRateLimiter rateLimiter) {
+    public PublicResponseController(
+            PublicResponseService responseService,
+            PublicCatalogService catalogService,
+            PublicRateLimiter rateLimiter
+    ) {
         this.responseService = responseService;
+        this.catalogService = catalogService;
         this.rateLimiter = rateLimiter;
+    }
+
+    @GetMapping
+    public ResponseEntity<List<PublicActiveCampaignDto>> listActiveCampaigns(HttpServletRequest servletRequest) {
+        rateLimiter.checkLimit(resolveClientIp(servletRequest));
+        return ResponseEntity.ok(catalogService.listActiveCampaigns());
+    }
+
+    @PostMapping("/{campaignCode}/inquire")
+    public ResponseEntity<PublicCampaignRespondResult> inquire(
+            @PathVariable String campaignCode,
+            @Valid @RequestBody PublicCampaignInquiryRequest request,
+            HttpServletRequest servletRequest
+    ) {
+        rateLimiter.checkLimit(resolveClientIp(servletRequest));
+        return ResponseEntity.ok(catalogService.submitPublicInquiry(campaignCode, request));
     }
 
     @GetMapping("/resolve")

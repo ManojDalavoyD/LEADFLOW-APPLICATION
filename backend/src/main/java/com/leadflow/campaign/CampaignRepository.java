@@ -2,6 +2,7 @@ package com.leadflow.campaign;
 
 import com.leadflow.product.ProductCode;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -20,6 +21,12 @@ public interface CampaignRepository extends JpaRepository<Campaign, Long> {
 
     @EntityGraph(attributePaths = {"product"})
     List<Campaign> findByCreatedByIdOrderByCreatedAtDesc(Long createdById);
+
+    @EntityGraph(attributePaths = {"product"})
+    List<Campaign> findByStatusOrderByCreatedAtDesc(CampaignStatus status);
+
+    @EntityGraph(attributePaths = {"product"})
+    Optional<Campaign> findByCampaignCodeIgnoreCase(String campaignCode);
 
     @EntityGraph(attributePaths = {"product", "createdBy", "approvedBy"})
     @Query("""

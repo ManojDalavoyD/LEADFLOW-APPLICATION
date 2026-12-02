@@ -52,9 +52,15 @@ public class LeadAssignmentService {
      */
     @Transactional
     public LeadCreationResult createOrReuseLeadFromResponse(CampaignResponse response) {
-        Contact contact = response.getContact();
-        Campaign campaign = response.getCampaign();
+        return createOrReuseLead(response.getContact(), response.getCampaign(), "CAMPAIGN_RESPONSE");
+    }
 
+    @Transactional
+    public LeadCreationResult createOrReuseLeadFromPublicInquiry(Contact contact, Campaign campaign) {
+        return createOrReuseLead(contact, campaign, "PUBLIC_INQUIRY");
+    }
+
+    private LeadCreationResult createOrReuseLead(Contact contact, Campaign campaign, String source) {
         Optional<Lead> existingActiveLead = leadRepository.findFirstByContactIdAndCampaignIdAndStatusNot(
                 contact.getId(),
                 campaign.getId(),
@@ -72,15 +78,15 @@ public class LeadAssignmentService {
         lead.setProduct(campaign.getProduct());
         lead.setAssignedAgent(assignedAgent);
         lead.setStatus(LeadStatus.NEW);
-        lead.setSource("CAMPAIGN_RESPONSE");
+        lead.setSource(source);
         lead = leadRepository.save(lead);
 
         LeadActivity activity = new LeadActivity();
         activity.setLead(lead);
         activity.setActivityType("LEAD_CREATED");
         activity.setDescription(assignedAgent != null
-                ? "Lead created from campaign response and assigned to " + assignedAgent.getFullName()
-                : "Lead created from campaign response (unassigned: no active sales agents available)");
+                ? "Lead created from " + source.toLowerCase().replace('_', ' ') + " and assigned to " + assignedAgent.getFullName()
+                : "Lead created from " + source.toLowerCase().replace('_', ' ') + " (unassigned: no active sales agents available)");
         leadActivityRepository.save(activity);
 
         Map<String, Object> auditMetadata = new HashMap<>();

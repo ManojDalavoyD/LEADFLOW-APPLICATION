@@ -4,7 +4,7 @@ const runtimeApiBaseUrl =
   typeof window !== 'undefined' ? window.__LEADFLOW_CONFIG__?.API_BASE_URL : undefined;
 
 const API_BASE_URL =
-  runtimeApiBaseUrl ?? import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080';
+  runtimeApiBaseUrl ?? import.meta.env.VITE_API_BASE_URL ?? '';
 
 let tokenProvider = () => null;
 

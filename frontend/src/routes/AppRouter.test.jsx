@@ -83,7 +83,7 @@ describe('AppRouter and ProtectedRoute', () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByText('LeadFlow CRM')).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: 'LeadFlow Insurance home' }).length).toBeGreaterThan(0);
     expect(screen.getByText('Admin Console')).toBeInTheDocument();
     expect(screen.getByText('Dashboard')).toHaveClass('active');
     expect(screen.getByText('Admin Body')).toBeInTheDocument();

@@ -3,6 +3,7 @@
   --brand-navy: #244A73;
   --brand-navy-dark: #1B3858;
   --accent-light-blue: #DCEAF5;
+  --accent-teal: #2B8068;
   --surface-card: #FFFEFA;
 
   --text-primary: #18293D;
@@ -174,13 +175,24 @@ a:hover {
 }
 
 .lf-sidebar-brand {
-  font-size: 1.25rem;
-  font-weight: 700;
-  letter-spacing: 0.02em;
   padding: 0 0.6rem 1.25rem;
   border-bottom: 1px solid rgba(255, 255, 255, 0.14);
   margin-bottom: 1rem;
 }
+
+.lf-brand-lockup { display: inline-flex; align-items: center; gap: 0.65rem; color: var(--brand-navy); text-decoration: none; }
+.lf-brand-lockup:hover { text-decoration: none; }
+.lf-brand-symbol { width: 38px; height: 38px; flex: 0 0 auto; fill: var(--accent-light-blue); }
+.lf-brand-symbol rect { fill: var(--brand-navy); }
+.lf-brand-symbol path { fill: var(--accent-light-blue); }
+.lf-brand-symbol .lf-brand-symbol-link { fill: none; stroke: #fff; stroke-width: 2; }
+.lf-brand-copy { display: flex; flex-direction: column; line-height: 1.15; }
+.lf-brand-copy strong { font-size: 1.1rem; letter-spacing: 0.01em; }
+.lf-brand-copy small { margin-top: 0.2rem; font-size: 0.58rem; letter-spacing: 0.11em; opacity: 0.8; }
+.lf-brand-lockup-light { color: var(--text-on-navy); }
+.lf-brand-lockup-light .lf-brand-symbol rect { fill: #fff; }
+.lf-brand-lockup-light .lf-brand-symbol path { fill: var(--brand-navy); }
+.lf-brand-lockup-light .lf-brand-symbol .lf-brand-symbol-link { stroke: var(--accent-teal); }
 
 .lf-nav-list {
   display: flex;
