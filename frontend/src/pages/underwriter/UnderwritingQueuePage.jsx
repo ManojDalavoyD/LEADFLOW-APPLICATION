@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
+import { fetchUnderwriterDashboardApi } from '../../api/dashboardApi';
 import {
   fetchUnderwritingQueueApi,
   submitUnderwritingDecisionApi,
 } from '../../api/underwritingApi';
 import AlertBanner from '../../components/AlertBanner';
+import DashboardCard from '../../components/DashboardCard';
+import DataTable from '../../components/DataTable';
 import StatusBadge from '../../components/StatusBadge';
 import { PRODUCT_BADGE_VARIANTS } from '../../types/constants';
 import { getErrorMessage } from '../../utils/errorFormatter';
 
 export default function UnderwritingQueuePage() {
   const [queue, setQueue] = useState([]);
+  const [dashboard, setDashboard] = useState(null);
   const [loading, setLoading] = useState(true);
   const [selectedItem, setSelectedItem] = useState(null);
   const [reason, setReason] = useState('');
@@ -19,8 +23,12 @@ export default function UnderwritingQueuePage() {
   const loadQueue = useCallback(async () => {
     setLoading(true);
     try {
-      const items = await fetchUnderwritingQueueApi();
+      const [items, dash] = await Promise.all([
+        fetchUnderwritingQueueApi(),
+        fetchUnderwriterDashboardApi().catch(() => null),
+      ]);
       setQueue(Array.isArray(items) ? items : []);
+      setDashboard(dash);
     } catch (err) {
       setFeedback({
         variant: 'danger',
@@ -72,6 +80,20 @@ export default function UnderwritingQueuePage() {
 
   return (
     <div style={{ display: 'grid', gap: '1.25rem' }}>
+      {dashboard && (
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+            gap: '1rem',
+          }}
+        >
+          <DashboardCard title="Pending Underwriting" value={dashboard.pendingUnderwritingCount} />
+          <DashboardCard title="Approved Quotes" value={dashboard.approvedQuotesCount} />
+          <DashboardCard title="Rejected Quotes" value={dashboard.rejectedQuotesCount} />
+        </div>
+      )}
+
       <div className="lf-card">
         <div className="lf-card-header" style={{ display: 'flex', justifyContent: 'space-between' }}>
           <div>
@@ -248,6 +270,47 @@ export default function UnderwritingQueuePage() {
               {submitting ? 'Submitting...' : 'Reject Quote'}
             </button>
           </div>
+        </div>
+      )}
+
+      {dashboard && (
+        <div className="lf-card">
+          <h2 style={{ margin: '0 0 0.75rem 0', fontSize: '1.05rem', color: 'var(--brand-navy)' }}>
+            Underwriting Review History
+          </h2>
+          <DataTable
+            columns={[
+              { key: 'quoteNumber', header: 'Quote #' },
+              { key: 'contactName', header: 'Customer' },
+              {
+                key: 'productCode',
+                header: 'Product',
+                render: (row) => (
+                  <StatusBadge variant={PRODUCT_BADGE_VARIANTS[row.productCode] || 'neutral'}>
+                    {row.productCode}
+                  </StatusBadge>
+                ),
+              },
+              {
+                key: 'decision',
+                header: 'Decision',
+                render: (row) => (
+                  <StatusBadge variant={row.decision === 'APPROVED' ? 'success' : 'danger'}>
+                    {row.decision}
+                  </StatusBadge>
+                ),
+              },
+              { key: 'underwriterName', header: 'Underwriter' },
+              { key: 'reason', header: 'Reason' },
+              {
+                key: 'reviewedAt',
+                header: 'Reviewed At',
+                render: (row) => (row.reviewedAt ? new Date(row.reviewedAt).toLocaleString() : '—'),
+              },
+            ]}
+            rows={dashboard.reviewHistory ?? []}
+            emptyMessage="No underwriting reviews recorded yet."
+          />
         </div>
       )}
     </div>

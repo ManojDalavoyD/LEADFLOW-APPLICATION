@@ -52,4 +52,6 @@ public interface QuoteRepository extends JpaRepository<Quote, Long> {
     long countByLeadCampaignId(Long campaignId);
 
     long countByLeadAssignedAgentId(Long assignedAgentId);
+
+    long countByStatus(QuoteStatus status);
 }

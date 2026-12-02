@@ -19,3 +19,8 @@ export async function fetchSalesAgentDashboardApi() {
   const response = await httpClient.get('/api/dashboard/sales-agent');
   return response.data;
 }
+
+export async function fetchUnderwriterDashboardApi() {
+  const response = await httpClient.get('/api/dashboard/underwriter');
+  return response.data;
+}

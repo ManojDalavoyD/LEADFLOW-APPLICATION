@@ -1,8 +1,13 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import * as dashboardApi from '../../api/dashboardApi';
 import * as underwritingApi from '../../api/underwritingApi';
 import UnderwritingQueuePage from './UnderwritingQueuePage';
+
+vi.mock('../../api/dashboardApi', () => ({
+  fetchUnderwriterDashboardApi: vi.fn(),
+}));
 
 vi.mock('../../api/underwritingApi', () => ({
   fetchUnderwritingQueueApi: vi.fn(),
@@ -41,6 +46,24 @@ describe('UnderwritingQueuePage', () => {
     underwritingApi.fetchUnderwritingQueueApi
       .mockResolvedValueOnce([sampleItem])
       .mockResolvedValueOnce([]);
+    dashboardApi.fetchUnderwriterDashboardApi.mockResolvedValue({
+      pendingUnderwritingCount: 1,
+      approvedQuotesCount: 4,
+      rejectedQuotesCount: 2,
+      reviewHistory: [
+        {
+          id: 5,
+          quoteId: 70,
+          quoteNumber: 'LFQ-H-20261201-HIST01',
+          productCode: 'HEALTH',
+          contactName: 'Meera Joshi',
+          underwriterName: 'UW One',
+          decision: 'APPROVED',
+          reason: 'Standard risk',
+          reviewedAt: '2026-12-01T12:00:00Z',
+        },
+      ],
+    });
     underwritingApi.submitUnderwritingDecisionApi.mockResolvedValueOnce({
       id: 9,
       quoteId: 77,
@@ -75,5 +98,7 @@ describe('UnderwritingQueuePage', () => {
     expect(
       await screen.findByText('No quotes are currently pending underwriting review.'),
     ).toBeInTheDocument();
+    expect(screen.getByText('Pending Underwriting')).toBeInTheDocument();
+    expect(screen.getByText('LFQ-H-20261201-HIST01')).toBeInTheDocument();
   });
 });

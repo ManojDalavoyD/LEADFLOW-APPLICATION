@@ -21,8 +21,13 @@ import com.leadflow.lead.LeadRepository;
 import com.leadflow.lead.LeadStatus;
 import com.leadflow.product.Product;
 import com.leadflow.product.ProductCode;
+import com.leadflow.quote.Quote;
 import com.leadflow.quote.QuoteRepository;
+import com.leadflow.quote.QuoteStatus;
 import com.leadflow.recipient.CampaignRecipientRepository;
+import com.leadflow.underwriting.UnderwritingDecision;
+import com.leadflow.underwriting.UnderwritingReview;
+import com.leadflow.underwriting.UnderwritingReviewRepository;
 import com.leadflow.user.Role;
 import com.leadflow.user.User;
 import com.leadflow.user.UserRepository;
@@ -59,6 +64,9 @@ class DashboardServiceTest {
     private QuoteRepository quoteRepository;
 
     @Mock
+    private UnderwritingReviewRepository underwritingReviewRepository;
+
+    @Mock
     private ConversionRepository conversionRepository;
 
     @Mock
@@ -76,6 +84,7 @@ class DashboardServiceTest {
                 leadRepository,
                 leadActivityRepository,
                 quoteRepository,
+                underwritingReviewRepository,
                 conversionRepository,
                 campaignEventRepository);
     }
@@ -241,5 +250,44 @@ class DashboardServiceTest {
         assertThat(dto.conversionRate()).isEqualTo(20.0);
         assertThat(dto.recentFollowUps()).hasSize(1);
         assertThat(dto.recentFollowUps().getFirst().contactName()).isEqualTo("Asha Rao");
+    }
+
+    @Test
+    void getUnderwriterDashboardReturnsCountsAndImmutableHistory() {
+        when(quoteRepository.countByStatus(QuoteStatus.PENDING_UNDERWRITING)).thenReturn(3L);
+        when(underwritingReviewRepository.countByDecision(UnderwritingDecision.APPROVED)).thenReturn(5L);
+        when(underwritingReviewRepository.countByDecision(UnderwritingDecision.REJECTED)).thenReturn(2L);
+
+        Product product = new Product();
+        product.setProductCode(ProductCode.LIFE);
+        Contact contact = new Contact();
+        contact.setFullName("Vikram Nair");
+        Lead lead = new Lead();
+        lead.setContact(contact);
+        Quote quote = new Quote();
+        quote.setId(77L);
+        quote.setQuoteNumber("LFQ-L-077");
+        quote.setProduct(product);
+        quote.setLead(lead);
+        User uw = new User();
+        uw.setFullName("Underwriter One");
+
+        UnderwritingReview review = new UnderwritingReview();
+        review.setId(9L);
+        review.setQuote(quote);
+        review.setUnderwriter(uw);
+        review.setDecision(UnderwritingDecision.REJECTED);
+        review.setDecisionReason("Risk limit exceeded");
+        review.setReviewedAt(Instant.now());
+
+        when(underwritingReviewRepository.findRecentWithDetails(any())).thenReturn(List.of(review));
+
+        UnderwriterDashboardDto dto = service.getUnderwriterDashboard();
+
+        assertThat(dto.pendingUnderwritingCount()).isEqualTo(3L);
+        assertThat(dto.approvedQuotesCount()).isEqualTo(5L);
+        assertThat(dto.rejectedQuotesCount()).isEqualTo(2L);
+        assertThat(dto.reviewHistory()).hasSize(1);
+        assertThat(dto.reviewHistory().getFirst().quoteNumber()).isEqualTo("LFQ-L-077");
     }
 }
