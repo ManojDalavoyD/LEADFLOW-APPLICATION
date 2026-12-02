@@ -1,6 +1,6 @@
 spring:
-  # ECS/Secrets Manager should inject these as environment variables at task startup.
-  # No cloud credentials or secret values belong in this file.
+  # Deployment injects these values; use SES SMTP credentials, never an AWS secret key.
+  # For ap-southeast-2, MAIL_HOST must be email-smtp.ap-southeast-2.amazonaws.com.
   datasource:
     url: ${DB_URL}
     username: ${DB_USER}
@@ -13,7 +13,7 @@ spring:
     hibernate:
       ddl-auto: validate
   mail:
-    host: ${MAIL_HOST}
+    host: ${MAIL_HOST:email-smtp.ap-southeast-2.amazonaws.com}
     port: ${MAIL_PORT:587}
     username: ${MAIL_USERNAME:}
     password: ${MAIL_PASSWORD:}

@@ -38,6 +38,12 @@ management:
   endpoint:
     health:
       show-details: when_authorized
+      probes:
+        enabled: true
+      group:
+        readiness:
+          # Keep SMTP credentials/outages out of app readiness while still checking RDS.
+          include: readinessState,db
 
 springdoc:
   swagger-ui:
