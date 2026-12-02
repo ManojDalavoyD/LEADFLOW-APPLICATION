@@ -9,6 +9,7 @@ import HomePage from '../pages/public/HomePage';
 import LoginPage from '../pages/public/LoginPage';
 import NotFoundPage from '../pages/public/NotFoundPage';
 import UnsubscribePage from '../pages/public/UnsubscribePage';
+import LeadsPage from '../pages/sales-agent/LeadsPage';
 import ProfilePage from '../pages/shared/ProfilePage';
 import RoleWorkspacePage from '../pages/shared/RoleWorkspacePage';
 import { ROLES } from '../types/constants';
@@ -39,6 +40,7 @@ export default function AppRouter() {
               }
             />
             <Route path="/admin/users" element={<AdminUsersPage />} />
+            <Route path="/admin/leads" element={<LeadsPage />} />
           </Route>
 
           <Route element={<ProtectedRoute allowedRoles={[ROLES.MARKETING_MANAGER]} />}>
@@ -53,6 +55,7 @@ export default function AppRouter() {
             />
             <Route path="/marketing/team" element={<MarketingTeamPage />} />
             <Route path="/marketing/campaigns" element={<CampaignsPage />} />
+            <Route path="/marketing/leads" element={<LeadsPage />} />
           </Route>
 
           <Route element={<ProtectedRoute allowedRoles={[ROLES.CAMPAIGN_MANAGER]} />}>
@@ -60,15 +63,7 @@ export default function AppRouter() {
           </Route>
 
           <Route element={<ProtectedRoute allowedRoles={[ROLES.SALES_AGENT]} />}>
-            <Route
-              path="/sales"
-              element={
-                <RoleWorkspacePage
-                  heading="Sales Agent Workspace"
-                  summary="Follow up on assigned leads, generate quotes, and record customer conversions."
-                />
-              }
-            />
+            <Route path="/sales" element={<LeadsPage />} />
           </Route>
 
           <Route element={<ProtectedRoute allowedRoles={[ROLES.UNDERWRITER]} />}>
