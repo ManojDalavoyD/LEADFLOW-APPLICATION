@@ -3,8 +3,8 @@ import httpClient, { API_BASE_URL, setAuthTokenProvider } from './httpClient';
 import { getErrorMessage } from '../utils/errorFormatter';
 
 describe('httpClient & errorFormatter', () => {
-  it('configures default base URL from env fallback', () => {
-    expect(API_BASE_URL).toBe('http://localhost:8080');
+  it('uses the current origin when no API base URL is configured', () => {
+    expect(API_BASE_URL).toBe('');
     expect(httpClient.defaults.baseURL).toBe(API_BASE_URL);
   });
 

@@ -1,11 +1,13 @@
 package com.leadflow.email;
 
+import com.leadflow.common.PublicAppUrlService;
 import com.leadflow.product.ProductCode;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.EnumMap;
 import java.util.Map;
-import org.springframework.beans.factory.annotation.Value;
+import java.util.function.Supplier;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.web.util.HtmlUtils;
 
@@ -32,10 +34,15 @@ public class CampaignEmailTemplateService {
         );
     }
 
-    private final String frontendBaseUrl;
+    private final Supplier<String> publicAppUrlSupplier;
 
-    public CampaignEmailTemplateService(@Value("${app.frontend.url:http://localhost:5173}") String frontendBaseUrl) {
-        this.frontendBaseUrl = stripTrailingSlash(frontendBaseUrl);
+    @Autowired
+    public CampaignEmailTemplateService(PublicAppUrlService publicAppUrlService) {
+        this.publicAppUrlSupplier = publicAppUrlService::getPublicAppUrl;
+    }
+
+    CampaignEmailTemplateService(String frontendBaseUrl) {
+        this.publicAppUrlSupplier = () -> frontendBaseUrl;
     }
 
     public String buildSubject(ProductCode productCode, String campaignName) {
@@ -44,6 +51,7 @@ public class CampaignEmailTemplateService {
     }
 
     public String renderCampaignHtml(CampaignEmailTemplateRequest request) {
+        String frontendBaseUrl = stripTrailingSlash(publicAppUrlSupplier.get());
         ProductCopy copy = PRODUCT_COPY.getOrDefault(request.productCode(), PRODUCT_COPY.get(ProductCode.HEALTH));
         String safeName = HtmlUtils.htmlEscape(nonBlankOrDefault(request.recipientName(), "Valued Customer"));
         String safeCampaignName = HtmlUtils.htmlEscape(nonBlankOrDefault(request.campaignName(), "Insurance Offer"));

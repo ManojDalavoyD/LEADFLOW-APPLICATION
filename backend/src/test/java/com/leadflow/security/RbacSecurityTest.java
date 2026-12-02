@@ -180,6 +180,34 @@ class RbacSecurityTest {
     }
 
     @Test
+    void analyticsEndpointsReturnScopedDataOnlyToTheirMatchingRole() throws Exception {
+        Map<String, Role> analyticsEndpoints = Map.of(
+                "/api/analytics/admin", Role.ADMIN,
+                "/api/analytics/marketing-manager", Role.MARKETING_MANAGER,
+                "/api/analytics/campaign-manager", Role.CAMPAIGN_MANAGER,
+                "/api/analytics/sales-agent", Role.SALES_AGENT,
+                "/api/analytics/underwriter", Role.UNDERWRITER
+        );
+
+        for (Map.Entry<String, Role> entry : analyticsEndpoints.entrySet()) {
+            mockMvc.perform(get(entry.getKey())
+                            .header("Authorization", "Bearer " + tokensByRole.get(entry.getValue())))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.role").value(entry.getValue().name()));
+
+            for (Role deniedRole : Role.values()) {
+                if (deniedRole == entry.getValue()) {
+                    continue;
+                }
+                mockMvc.perform(get(entry.getKey())
+                                .header("Authorization", "Bearer " + tokensByRole.get(deniedRole)))
+                        .andExpect(status().isForbidden())
+                        .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+            }
+        }
+    }
+
+    @Test
     void enforcesMethodLevelPreAuthorizeAuthoritiesAndRoles() throws Exception {
         mockMvc.perform(get("/api/method-security/approve-probe")
                         .header("Authorization", "Bearer " + tokensByRole.get(Role.MARKETING_MANAGER)))

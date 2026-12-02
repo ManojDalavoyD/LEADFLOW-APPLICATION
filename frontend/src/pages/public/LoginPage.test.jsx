@@ -108,6 +108,7 @@ describe('LoginPage', () => {
     expect(await screen.findByRole('heading', { name: expectedHeading })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: expectedNav })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Profile & Password' })).toBeInTheDocument();
-    expect(screen.getAllByRole('link')).toHaveLength(expectedLinkCount);
+    const analyticsAndSettingsLinks = role === 'ADMIN' ? 2 : 1;
+    expect(screen.getAllByRole('link')).toHaveLength(expectedLinkCount + analyticsAndSettingsLinks + 1);
   });
 });
