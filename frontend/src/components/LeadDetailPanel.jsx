@@ -194,6 +194,11 @@ export default function LeadDetailPanel({
             {lead.campaignCode ? `${lead.campaignCode} — ${lead.campaignName}` : 'Direct Lead'}
           </div>
           <div style={{ fontSize: '0.88rem' }}>Product: {lead.productName}</div>
+          {lead.campaignManagerName && (
+            <div style={{ fontSize: '0.88rem' }}>
+              Campaign Manager: {lead.campaignManagerName} ({lead.campaignManagerEmail})
+            </div>
+          )}
           <div style={{ fontSize: '0.88rem' }}>
             Assigned Agent: {lead.assignedAgentName || 'Unassigned'}
           </div>

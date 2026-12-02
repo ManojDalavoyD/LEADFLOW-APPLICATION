@@ -24,6 +24,9 @@ public record LeadDto(
         Long campaignId,
         String campaignCode,
         String campaignName,
+        Long campaignManagerId,
+        String campaignManagerName,
+        String campaignManagerEmail,
         Long productId,
         ProductCode productCode,
         String productName,
@@ -50,6 +53,15 @@ public record LeadDto(
                 lead.getCampaign() != null ? lead.getCampaign().getId() : null,
                 lead.getCampaign() != null ? lead.getCampaign().getCampaignCode() : null,
                 lead.getCampaign() != null ? lead.getCampaign().getName() : null,
+                lead.getCampaign() != null && lead.getCampaign().getCreatedBy() != null
+                        ? lead.getCampaign().getCreatedBy().getId()
+                        : null,
+                lead.getCampaign() != null && lead.getCampaign().getCreatedBy() != null
+                        ? lead.getCampaign().getCreatedBy().getFullName()
+                        : null,
+                lead.getCampaign() != null && lead.getCampaign().getCreatedBy() != null
+                        ? lead.getCampaign().getCreatedBy().getEmail()
+                        : null,
                 lead.getProduct().getId(),
                 lead.getProduct().getProductCode(),
                 lead.getProduct().getProductName(),

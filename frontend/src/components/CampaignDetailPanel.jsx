@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { fetchCampaignEmailStatsApi } from '../api/campaignsApi';
 import AlertBanner from './AlertBanner';
 import CampaignImportPanel from './CampaignImportPanel';
+import CampaignRelationshipsPanel from './CampaignRelationshipsPanel';
 import StatusBadge from './StatusBadge';
 import { CAMPAIGN_STATUS_VARIANTS, EDITABLE_CAMPAIGN_STATUSES, ROLES } from '../types/constants';
 
@@ -402,6 +403,7 @@ export default function CampaignDetailPanel({
       )}
 
       <CampaignImportPanel campaignId={campaign.id} canUpload={canEdit} />
+      <CampaignRelationshipsPanel campaignId={campaign.id} />
     </section>
   );
 }

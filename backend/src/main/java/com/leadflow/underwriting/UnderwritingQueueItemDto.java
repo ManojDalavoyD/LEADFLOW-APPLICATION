@@ -10,6 +10,13 @@ public record UnderwritingQueueItemDto(
         QuoteDto quote,
         String contactName,
         String assignedAgentName,
+        Long campaignId,
+        String campaignCode,
+        String campaignName,
+        Long campaignManagerId,
+        String campaignManagerName,
+        String campaignManagerEmail,
+        boolean exceedsThreshold,
         List<UnderwritingReviewDto> reviews
 ) {
 }

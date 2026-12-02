@@ -63,10 +63,22 @@ public class UnderwritingService {
                     String assignedAgentName = quote.getLead().getAssignedAgent() != null
                             ? quote.getLead().getAssignedAgent().getFullName()
                             : null;
+                    var campaign = quote.getLead().getCampaign();
+                    var campaignManager = campaign != null ? campaign.getCreatedBy() : null;
+                    boolean exceedsThreshold = quote.getCalculatedPremium() != null
+                            && quote.getThresholdSnapshot() != null
+                            && quote.getCalculatedPremium().compareTo(quote.getThresholdSnapshot()) > 0;
                     return new UnderwritingQueueItemDto(
                             QuoteDto.from(quote),
                             contactName,
                             assignedAgentName,
+                            campaign != null ? campaign.getId() : null,
+                            campaign != null ? campaign.getCampaignCode() : null,
+                            campaign != null ? campaign.getName() : null,
+                            campaignManager != null ? campaignManager.getId() : null,
+                            campaignManager != null ? campaignManager.getFullName() : null,
+                            campaignManager != null ? campaignManager.getEmail() : null,
+                            exceedsThreshold,
                             reviews);
                 })
                 .toList();
