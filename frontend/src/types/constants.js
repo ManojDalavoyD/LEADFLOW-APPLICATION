@@ -42,6 +42,10 @@ export const CAMPAIGN_STATUS_VARIANTS = {
 
 export const LEAD_STATUSES = ['NEW', 'CONTACTED', 'QUOTED', 'CONVERTED', 'LOST'];
 
+export const EDITABLE_LEAD_STATUSES = ['NEW', 'CONTACTED', 'QUOTED', 'LOST'];
+
+export const LEAD_ACTIVITY_TYPES = ['CALL', 'NOTE', 'FOLLOW_UP', 'EMAIL', 'MEETING'];
+
 export const LEAD_STATUS_VARIANTS = {
   NEW: 'info',
   CONTACTED: 'warning',
