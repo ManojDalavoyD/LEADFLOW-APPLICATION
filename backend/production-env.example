@@ -36,3 +36,8 @@ MAIL_HOST=email-smtp.<aws-region>.amazonaws.com
 MAIL_PORT=587
 MAIL_USERNAME=<inject-ses-smtp-username-from-secrets-manager>
 MAIL_PASSWORD=<inject-ses-smtp-password-from-secrets-manager>
+
+# Private S3 bucket for imported CSV uploads (the EC2 instance role grants access).
+APP_STORAGE_PROVIDER=s3
+APP_STORAGE_BUCKET=<private-leadflow-bucket-name>
+APP_STORAGE_REGION=ap-southeast-2

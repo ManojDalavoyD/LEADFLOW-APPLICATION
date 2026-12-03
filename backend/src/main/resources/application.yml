@@ -22,6 +22,8 @@ app:
   storage:
     provider: ${APP_STORAGE_PROVIDER:local}
     local-dir: ${APP_STORAGE_LOCAL_DIR:./storage}
+    bucket: ${APP_STORAGE_BUCKET:}
+    region: ${APP_STORAGE_REGION:ap-southeast-2}
   import:
     max-file-bytes: ${APP_IMPORT_MAX_FILE_BYTES:5242880}
   email:
