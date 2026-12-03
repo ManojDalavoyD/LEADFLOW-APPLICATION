@@ -66,19 +66,19 @@ async function main() {
     phone: '+919000000002',
     role: 'MARKETING_MANAGER',
   });
-  const cmToken = await ensureUser(adminToken, {
+  const cmToken = await ensureUser(mmToken, {
     fullName: 'Rohan CampaignLead',
     email: 'campaign.manager1@leadflow.local',
     phone: '+919000000003',
     role: 'CAMPAIGN_MANAGER',
   });
-  const agent1Token = await ensureUser(adminToken, {
+  const agent1Token = await ensureUser(mmToken, {
     fullName: 'Arjun Agent',
     email: 'agent1@leadflow.local',
     phone: '+919000000005',
     role: 'SALES_AGENT',
   });
-  await ensureUser(adminToken, {
+  await ensureUser(mmToken, {
     fullName: 'Sneha Agent',
     email: 'agent2@leadflow.local',
     phone: '+919000000006',

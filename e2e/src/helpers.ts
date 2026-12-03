@@ -91,6 +91,66 @@ export async function waitForEmailByRecipient(
   throw new Error(`Timed out waiting for Mailpit email to ${recipientEmail}`);
 }
 
+export async function createDraftCampaign(
+  page: Page,
+  opts: {
+    name: string;
+    product: 'HEALTH' | 'MOTOR' | 'LIFE';
+    budget: string;
+    description: string;
+    startDate?: string;
+    endDate?: string;
+  },
+): Promise<void> {
+  const startDate = opts.startDate ?? '2026-01-01';
+  const endDate = opts.endDate ?? '2026-12-31';
+
+  await page.waitForLoadState('networkidle');
+  await expect(page.getByRole('button', { name: 'New Campaign' })).toBeVisible();
+  await page.getByRole('button', { name: 'New Campaign' }).click();
+
+  const nameInput = page.locator('#campaign-name');
+  const budgetInput = page.locator('#campaign-budget');
+  const startInput = page.locator('#campaign-start-date');
+  const endInput = page.locator('#campaign-end-date');
+  const descInput = page.locator('#campaign-description');
+
+  await expect(nameInput).toBeVisible();
+  await nameInput.click();
+  await nameInput.fill(opts.name);
+  if ((await nameInput.inputValue()) !== opts.name) {
+    await nameInput.fill(opts.name);
+  }
+  await page.locator('#campaign-product').selectOption(opts.product);
+  await budgetInput.fill(opts.budget);
+  await startInput.fill(startDate);
+  await endInput.fill(endDate);
+  await descInput.fill(opts.description);
+
+  await expect(nameInput).toHaveValue(opts.name);
+  await expect(budgetInput).toHaveValue(opts.budget);
+  await expect(startInput).toHaveValue(startDate);
+
+  await page.getByRole('button', { name: 'Create Campaign' }).click();
+  await expect(page.locator('tr', { hasText: opts.name })).toBeVisible();
+}
+
+export async function approveAndActivateCampaign(page: Page, campaignName: string): Promise<void> {
+  const detailPanel = page.getByRole('region', { name: 'Campaign Details' });
+  await page.locator('tr', { hasText: campaignName }).getByRole('button', { name: 'View' }).click();
+  await detailPanel.getByRole('button', { name: 'Submit for Approval' }).click();
+  await expect(detailPanel).toContainText('PENDING_APPROVAL');
+
+  await logout(page);
+  await loginAs(page, USERS.marketingManager);
+  await page.goto('/marketing/campaigns');
+  await page.locator('tr', { hasText: campaignName }).getByRole('button', { name: 'View' }).click();
+  await detailPanel.getByRole('button', { name: 'Approve' }).click();
+  await expect(detailPanel).toContainText('APPROVED');
+  await detailPanel.getByRole('button', { name: 'Activate' }).click();
+  await expect(detailPanel).toContainText('ACTIVE');
+}
+
 export function extractCampaignResponsePath(detail: {
   ID: string;
   Text: string;
