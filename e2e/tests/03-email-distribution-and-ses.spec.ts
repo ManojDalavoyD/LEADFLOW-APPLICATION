@@ -21,62 +21,34 @@ test.describe('Email Distribution & AWS SES Delivery', () => {
       name: 'Confirm Campaign Email Distribution',
     });
 
-    // Search for LF-HLT-2026-723 (which already has dalavoymanoj@gmail.com as PENDING from earlier run);
-    // otherwise create a fresh ACTIVE campaign and upload the CSV recipient.
-    const searchInput = page.getByPlaceholder('Search by name or code');
-    if (await searchInput.isVisible()) {
-      await searchInput.fill('LF-HLT-2026-723');
-      await page.getByRole('button', { name: 'Search' }).click();
-    }
+    // Always create a fresh ACTIVE campaign and upload TEST_RECIPIENT_EMAIL
+    const campaignName = `E2E SES Email ${runId}`;
+    await createDraftCampaign(page, {
+      name: campaignName,
+      product: 'HEALTH',
+      budget: '300000',
+      description: 'Automated Playwright E2E campaign verifying live AWS SES email delivery.',
+    });
+    await approveAndActivateCampaign(page, campaignName);
 
-    const existingRow = page.locator('tr', { hasText: 'LF-HLT-2026-723' });
-    let campaignReadyToSend = false;
+    await logout(page);
+    await loginAs(page, USERS.campaignManager1);
+    await page.locator('tr', { hasText: campaignName }).getByRole('button', { name: 'View' }).click();
 
-    try {
-      await existingRow.first().waitFor({ state: 'visible', timeout: 5000 });
-      await existingRow.first().getByRole('button', { name: 'View' }).click();
-      const sendBtn = detailPanel.getByRole('button', { name: 'Send Campaign' });
-      if (await sendBtn.isEnabled()) {
-        campaignReadyToSend = true;
-      }
-    } catch {
-      campaignReadyToSend = false;
-    }
+    const csvContent = [
+      'full_name,email,phone,age,state,postal_code',
+      `Recipient ${runId},${targetEmail},${targetPhone},32,MH,400001`,
+    ].join('\n');
 
-    if (!campaignReadyToSend && (await searchInput.isVisible())) {
-      await searchInput.fill('');
-      await page.getByRole('button', { name: 'Search' }).click();
-    }
+    await page.locator('#csv-upload-input').setInputFiles({
+      name: `ses-recipient-${runId}.csv`,
+      mimeType: 'text/csv',
+      buffer: Buffer.from(csvContent, 'utf-8'),
+    });
+    await page.getByRole('button', { name: 'Upload & Validate CSV' }).click();
 
-    if (!campaignReadyToSend) {
-      const campaignName = `E2E SES Email ${runId}`;
-      await createDraftCampaign(page, {
-        name: campaignName,
-        product: 'HEALTH',
-        budget: '300000',
-        description: 'Automated Playwright E2E campaign verifying live AWS SES email delivery.',
-      });
-      await approveAndActivateCampaign(page, campaignName);
-
-      await logout(page);
-      await loginAs(page, USERS.campaignManager1);
-      await page.locator('tr', { hasText: campaignName }).getByRole('button', { name: 'View' }).click();
-
-      const csvContent = [
-        'full_name,email,phone,age,state,postal_code',
-        `Manoj Dalavoy,${targetEmail},${targetPhone},32,MH,400001`,
-      ].join('\n');
-
-      await page.locator('#csv-upload-input').setInputFiles({
-        name: `ses-recipient-${runId}.csv`,
-        mimeType: 'text/csv',
-        buffer: Buffer.from(csvContent, 'utf-8'),
-      });
-      await page.getByRole('button', { name: 'Upload & Validate CSV' }).click();
-
-      const importPanel = page.getByRole('region', { name: 'Contact CSV Import & Validation' });
-      await expect(importPanel).toContainText('1 accepted, 0 rejected, 0 duplicate');
-    }
+    const importPanel = page.getByRole('region', { name: 'Contact CSV Import & Validation' });
+    await expect(importPanel).toContainText('1 accepted, 0 rejected, 0 duplicate');
 
     // Trigger Send Campaign and verify API EmailDistributionResult
     await detailPanel.getByRole('button', { name: 'Send Campaign' }).click();
