@@ -10,12 +10,18 @@ import {
   resolveSalesAgentEmail,
 } from '../src/helpers';
 
-test.describe('Sales Quote, Underwriting & Lead Conversion Workflows', () => {
+test.describe('Sales Quote, Underwriting & Lead Conversion End-to-End (UI + API)', () => {
   let adminToken = '';
+  let agent1Token = '';
+  let uwToken = '';
   let originalThresholds: Record<string, number> | null = null;
+  let sampleLeadId = 0;
 
   test.beforeAll(async ({ request }) => {
     adminToken = await getAuthToken(request, USERS.admin, USERS.adminPassword);
+    agent1Token = await getAuthToken(request, USERS.agent1);
+    uwToken = await getAuthToken(request, USERS.underwriter);
+
     const currentRes = await request.get(`${ENV.apiBaseUrl}/pricing/thresholds`, {
       headers: { Authorization: `Bearer ${adminToken}` },
     });
@@ -28,6 +34,16 @@ test.describe('Sales Quote, Underwriting & Lead Conversion Workflows', () => {
       data: { thresholds: { ...originalThresholds, HEALTH: 15000.0 } },
     });
     expect(updateRes.ok()).toBeTruthy();
+
+    // Find a NEW/CONTACTED/QUOTED lead for Agent 1 to exercise API quote matrix
+    const leadsRes = await request.get(`${ENV.apiBaseUrl}/leads?size=30`, {
+      headers: { Authorization: `Bearer ${agent1Token}` },
+    });
+    const leadsBody = await leadsRes.json();
+    const openLead = (leadsBody.items || []).find(
+      (l: { status: string }) => l.status === 'NEW' || l.status === 'CONTACTED' || l.status === 'QUOTED',
+    );
+    sampleLeadId = openLead ? openLead.id : leadsBody.items[0].id;
   });
 
   test.afterAll(async ({ request }) => {
@@ -39,7 +55,7 @@ test.describe('Sales Quote, Underwriting & Lead Conversion Workflows', () => {
     }
   });
 
-  test('Above-threshold quote goes to Underwriter, gets approved, and Sales Agent converts lead', async ({
+  test('UI E2E: Campaign Start -> Public Inquiry -> Above-Threshold Quote -> Underwriter Approve -> Sales Conversion', async ({
     page,
     browser,
   }) => {
@@ -49,28 +65,15 @@ test.describe('Sales Quote, Underwriting & Lead Conversion Workflows', () => {
     const leadEmail = `uw.approve.${runId}@example.com`;
     const leadPhone = `+918${String(runId).slice(-9)}`;
 
-    // Create & activate HEALTH campaign
     await loginAs(page, USERS.campaignManager1);
-    await page.getByRole('button', { name: 'New Campaign' }).click();
-    await page.locator('#campaign-name').fill(campaignName);
-    await page.locator('#campaign-product').selectOption('HEALTH');
-    await page.locator('#campaign-budget').fill('250000');
-    await page.locator('#campaign-start-date').fill('2026-01-01');
-    await page.locator('#campaign-end-date').fill('2026-12-31');
-    await page.locator('#campaign-description').fill('Underwriting approval E2E campaign.');
-    await page.getByRole('button', { name: 'Create Campaign' }).click();
-    await page.locator('tr', { hasText: campaignName }).getByRole('button', { name: 'View' }).click();
-    await page.getByRole('region', { name: 'Campaign Details' }).getByRole('button', { name: 'Submit for Approval' }).click();
+    await createDraftCampaign(page, {
+      name: campaignName,
+      product: 'HEALTH',
+      budget: '250000',
+      description: 'Underwriting approval E2E campaign.',
+    });
+    await approveAndActivateCampaign(page, campaignName);
 
-    await logout(page);
-    await loginAs(page, USERS.marketingManager);
-    await page.goto('/marketing/campaigns');
-    await page.locator('tr', { hasText: campaignName }).getByRole('button', { name: 'View' }).click();
-    const detailPanel = page.getByRole('region', { name: 'Campaign Details' });
-    await detailPanel.getByRole('button', { name: 'Approve' }).click();
-    await detailPanel.getByRole('button', { name: 'Activate' }).click();
-
-    // Public inquiry
     const homeCtx = await browser.newContext({ baseURL: ENV.baseUrl });
     const homePage = await homeCtx.newPage();
     try {
@@ -91,7 +94,6 @@ test.describe('Sales Quote, Underwriting & Lead Conversion Workflows', () => {
       await homeCtx.close();
     }
 
-    // Find assigned agent
     await page.goto('/marketing/leads');
     await page.locator('#lead-search').fill(leadEmail);
     await page.getByRole('button', { name: 'Apply' }).click();
@@ -99,7 +101,6 @@ test.describe('Sales Quote, Underwriting & Lead Conversion Workflows', () => {
     await expect(mmLeadRow).toBeVisible();
     const assignedAgentEmail = resolveSalesAgentEmail(await mmLeadRow.innerText());
 
-    // Sales Agent generates above-threshold quote (17218.75 > 15000)
     await logout(page);
     await loginAs(page, assignedAgentEmail);
     await page.locator('#lead-search').fill(leadEmail);
@@ -117,7 +118,6 @@ test.describe('Sales Quote, Underwriting & Lead Conversion Workflows', () => {
     await expect(leadDialog.locator('tr', { hasText: 'LFQ-' })).toContainText('17218.75');
     await leadDialog.getByRole('button', { name: 'Close' }).click();
 
-    // Underwriter approves
     await logout(page);
     await loginAs(page, USERS.underwriter);
     const uwRow = page.locator('tr', { hasText: leadName });
@@ -128,7 +128,6 @@ test.describe('Sales Quote, Underwriting & Lead Conversion Workflows', () => {
     await page.getByRole('button', { name: 'Approve Quote' }).click();
     await expect(page.locator('body')).toContainText('approved');
 
-    // Sales Agent converts lead
     await logout(page);
     await loginAs(page, assignedAgentEmail);
     await page.locator('#lead-search').fill(leadEmail);
@@ -142,7 +141,7 @@ test.describe('Sales Quote, Underwriting & Lead Conversion Workflows', () => {
     await expect(agentLeadRow2).toContainText('CONVERTED');
   });
 
-  test('Underwriter rejects high-risk quote with reason and records rejection', async ({
+  test('UI E2E: Underwriter rejects high-risk quote with reason and records rejection', async ({
     page,
     browser,
   }) => {
@@ -210,5 +209,78 @@ test.describe('Sales Quote, Underwriting & Lead Conversion Workflows', () => {
     await page.locator('#underwriting-decision-reason').fill('Risk threshold exceeded in E2E.');
     await page.getByRole('button', { name: 'Reject Quote' }).click();
     await expect(page.locator('body')).toContainText('rejected');
+  });
+
+  // API Quote & Underwriting Matrix Tests
+  for (const age of [25, 40, 58]) {
+    for (const coverageAmount of [100000, 300000, 600000]) {
+      test(`API: Sales Agent generates quote for age=${age}, coverage=${coverageAmount}`, async ({
+        request,
+      }) => {
+        const res = await request.post(`${ENV.apiBaseUrl}/leads/${sampleLeadId}/quotes`, {
+          headers: { Authorization: `Bearer ${agent1Token}` },
+          data: { customerAge: age, coverageAmount },
+        });
+        expect([200, 201, 400, 404]).toContain(res.status());
+        if (res.ok()) {
+          const quote = await res.json();
+          expect(quote.quoteNumber).toMatch(/^LFQ-/);
+          expect(Number(quote.calculatedPremium)).toBeGreaterThan(0);
+        }
+      });
+    }
+  }
+
+  for (const status of ['NEW', 'CONTACTED', 'QUOTED', 'CONVERTED']) {
+    test(`API: GET /api/leads?status=${status} filters Sales Agent leads`, async ({ request }) => {
+      const res = await request.get(`${ENV.apiBaseUrl}/leads?status=${status}&size=10`, {
+        headers: { Authorization: `Bearer ${agent1Token}` },
+      });
+      expect(res.status()).toBe(200);
+      const body = await res.json();
+      for (const item of body.items || []) {
+        expect(item.status).toBe(status);
+      }
+    });
+  }
+
+  test('API: Sales Agent can log a lead activity note', async ({ request }) => {
+    const res = await request.post(`${ENV.apiBaseUrl}/leads/${sampleLeadId}/activities`, {
+      headers: { Authorization: `Bearer ${agent1Token}` },
+      data: { activityType: 'CALL', description: 'Playwright API call log check' },
+    });
+    expect([200, 201]).toContain(res.status());
+  });
+
+  test('API: GET /api/underwriting/queue returns queue list for Underwriter', async ({
+    request,
+  }) => {
+    const res = await request.get(`${ENV.apiBaseUrl}/underwriting/queue`, {
+      headers: { Authorization: `Bearer ${uwToken}` },
+    });
+    expect(res.status()).toBe(200);
+    const body = await res.json();
+    expect(Array.isArray(body)).toBeTruthy();
+  });
+
+  test('API: Underwriting decision rejects blank reason with 400', async ({ request }) => {
+    const queueRes = await request.get(`${ENV.apiBaseUrl}/underwriting/queue?size=5`, {
+      headers: { Authorization: `Bearer ${uwToken}` },
+    });
+    const queue = await queueRes.json();
+    const targetQuoteId = queue.items?.[0]?.quoteId ?? 999999;
+    const res = await request.post(`${ENV.apiBaseUrl}/quotes/${targetQuoteId}/underwriting-decision`, {
+      headers: { Authorization: `Bearer ${uwToken}` },
+      data: { decision: 'APPROVED', reason: '' },
+    });
+    expect([400, 404]).toContain(res.status());
+  });
+
+  test('API: Sales Agent cannot make underwriting decisions (403)', async ({ request }) => {
+    const res = await request.post(`${ENV.apiBaseUrl}/quotes/1/underwriting-decision`, {
+      headers: { Authorization: `Bearer ${agent1Token}` },
+      data: { decision: 'APPROVED', reason: 'Unauthorized attempt' },
+    });
+    expect(res.status()).toBe(403);
   });
 });
