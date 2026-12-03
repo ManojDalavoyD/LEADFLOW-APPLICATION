@@ -1,83 +1,55 @@
-# LeadFlow — Deployment Architecture
+# LeadFlow — Deployment Architecture (AWS `ap-southeast-2`)
 
-## 1. Local Development Environment (Docker Compose)
-Single `docker-compose.yml` running:
-- `mysql` (MySQL 8.0, port `3306`, persistent volume, healthcheck)
-- `mailpit` (Web UI `8025`, SMTP `1025`)
-- `backend` (Spring Boot `local` profile, port `8080`)
-- `frontend` (React JS Vite dev server, port `5173`)
+## 1. Current Production / Demo Deployment (EC2 + Docker + RDS + S3 + Secrets Manager + SES)
 
-Secrets are never committed; `.env.example` documents required variables.
+```mermaid
+flowchart TB
+    subgraph AWS["AWS Region: ap-southeast-2 (Sydney)"]
+        subgraph EC2["Amazon EC2 Instance"]
+            FE["Docker: frontend (Nginx :80)"]
+            BE["Docker: backend (Spring Boot :8080, prod profile)"]
+            FE -->|"/api/* & /actuator/*"| BE
+        end
+        RDS[("Amazon RDS MySQL 8")]
+        S3[("Amazon S3 Private Bucket\ncampaigns/*")]
+        SM["AWS Secrets Manager\n(RDS & Runtime Secrets)"]
+        SES["Amazon SES SMTP\nemail-smtp.ap-southeast-2.amazonaws.com:587"]
 
-## 2. AWS Production Architecture
-- **Frontend:** Vite React JS production build → Private Amazon S3 bucket (OAC) → **CloudFront** (HTTPS, SPA routing fallback).
-- **Backend:** Internet → **Application Load Balancer** (HTTPS) → **ECS Fargate** running Spring Boot (`prod` profile).
-- **Database:** **Amazon RDS MySQL 8** in private subnets (reachable only from ECS backend security group; automated backups enabled).
-- **Storage:** Private **Amazon S3** bucket for uploaded contact CSV files (`StorageService` → `S3StorageService`). Import validation reports are persisted in RDS and report CSVs are generated on demand.
-- **Email:** **Amazon SES** verified identity with SPF/DKIM (`EmailService` → `SesEmailService`).
-- **Secrets & Monitoring:** **AWS Secrets Manager** injected via ECS task execution/task roles; **CloudWatch** log groups for backend/ECS logs.
-- **CI/CD & Registry:** GitHub Actions → Build & test → Push backend image to **Amazon ECR** → Deploy ECS Fargate + sync frontend build to S3/CloudFront.
-
-## 3. Public Demo Deployment (AWS Free Plan)
-
-For a low-component demo, use `docker-compose.demo.yml` on one small EC2 instance, a single-AZ RDS MySQL database, SES SMTP, and a CloudFront distribution in front of the EC2 Nginx container. This avoids an Application Load Balancer and NAT Gateway. Check the AWS Free plan limits and remaining credits for the account and Region before creating resources; Free plan availability is not an assurance that every configuration or usage amount is free.
-
-The browser uses the CloudFront HTTPS URL for both the React app and `/api/*`. Nginx serves the Vite production bundle and proxies `/api/*` to Spring Boot on the private Compose network. Campaign email response links use `FRONTEND_URL`, so it must be the CloudFront URL without a trailing slash. RDS stays in private subnets and accepts MySQL only from the EC2 security group. The EC2 security group should allow port 80 only from the CloudFront origin-facing managed prefix list; use Systems Manager Session Manager for administration instead of opening SSH.
-
-Campaigns, contacts, responses, and leads are stored in RDS. Uploaded CSV files are stored in the private S3 bucket; the demo backend no longer mounts a local upload volume.
-
-### Demo configuration
-
-1. In the same AWS Region, create a single-AZ MySQL RDS database and a security-group rule allowing port 3306 only from the EC2 security group.
-2. In SES, verify the sender identity and the mailbox that will receive the demo campaign. New SES accounts are in the sandbox, so all campaign recipients must be verified. Generate SES SMTP credentials for the same Region; these are not IAM access keys.
-3. Create a small EC2 instance with Docker Compose, a public IPv4 address, an instance role for Systems Manager and the S3 permissions below, and access to the RDS security group. Restrict inbound HTTP to CloudFront's origin-facing prefix list.
-4. Create a CloudFront distribution with the EC2 public DNS name as a custom HTTP origin on port 80. Set viewer protocol policy to redirect HTTP to HTTPS, disable caching, and forward all viewer headers, cookies, and query strings. The response token in campaign links is a query parameter and must reach the app.
-5. Create a private S3 bucket in `ap-southeast-2`. Keep all S3 Block Public Access settings enabled and configure default bucket encryption (SSE-S3 or SSE-KMS). Do not grant public access or use public object URLs.
-6. On EC2, clone the repository, create a private `.env.demo` from `backend/production-env.example`, and set the RDS JDBC URL/user/password, CloudFront URL, random JWT/webhook secrets, verified sender, SES SMTP endpoint, SES SMTP credentials, and S3 bucket settings. Do not commit or email secret values.
-7. For the first start against the empty RDS database, set `APP_BOOTSTRAP_ADMIN_ENABLED=true` and inject a unique admin name, email, and strong password. Start with `docker compose --env-file .env.demo -f docker-compose.demo.yml up --build -d --wait`. After the admin is created, set the flag to `false` and recreate the backend with `docker compose --env-file .env.demo -f docker-compose.demo.yml up -d backend`.
-8. Sign in as the bootstrapped admin and create marketing manager, campaign manager, and sales agent users in the app. Create and approve a campaign, import one contact using the verified recipient mailbox, and send the campaign. Open the SES message, submit its public response form, then show the resulting lead in the sales workspace.
-
-### S3 storage configuration
-
-The `prod` profile selects S3 by default; local development continues to use the local filesystem. The demo Compose deployment passes these settings to the backend:
-
-| Variable | Required | Purpose |
-| --- | --- | --- |
-| `APP_STORAGE_PROVIDER` | Yes for production (`s3`) | Selects S3; `local` remains the default outside `prod`. |
-| `APP_STORAGE_BUCKET` | Yes | Name of the private bucket created in `ap-southeast-2`. |
-| `APP_STORAGE_REGION` | Yes for production | Bucket region; set to `ap-southeast-2`. |
-| `APP_STORAGE_LOCAL_DIR` | No | Local filesystem root; defaults to `./storage`. |
-
-Attach an EC2 instance profile and do not configure static AWS access keys in `.env.demo`. The AWS SDK uses its default credential provider chain and obtains temporary role credentials from the instance profile. The application stores uploaded contact CSV objects under `campaigns/`; it does not need `s3:ListBucket`. Grant the instance role this policy after replacing the bucket placeholder:
-
-```json
-{
-  "Version": "2012-10-17",
-  "Statement": [
-    {
-      "Effect": "Allow",
-      "Action": [
-        "s3:PutObject",
-        "s3:GetObject",
-        "s3:DeleteObject"
-      ],
-      "Resource": "arn:aws:s3:::YOUR_PRIVATE_BUCKET_NAME/campaigns/*"
-    }
-  ]
-}
+        BE -->|"Port 3306"| RDS
+        BE -->|"IAM / S3 SDK v2"| S3
+        BE -->|"STARTTLS :587"| SES
+        SM -.->|"Injected via .env.demo"| BE
+    end
 ```
 
-Keep the bucket private, leave all Block Public Access controls enabled, and enable default encryption. No `s3:ListBucket` permission or public URL is used. Import validation reports are persisted in RDS and CSV downloads are generated from that report on demand; those generated responses are not separately archived in S3. New uploaded CSVs are stored in the configured bucket. Files uploaded to the old local volume before switching providers are not automatically copied to S3; retain that volume until any needed legacy files have been migrated or are no longer required.
+### Key Components
+- **EC2 + Docker Compose (`docker-compose.demo.yml`):**
+  - `frontend`: `nginx:1.27-alpine` serving the Vite React production bundle and reverse-proxying `/api/*` and `/actuator/*` to `backend:8080`.
+  - `backend`: `eclipse-temurin:21-jre-alpine` running Spring Boot (`SPRING_PROFILES_ACTIVE=prod`).
+- **Amazon RDS (MySQL 8):** Managed relational database in `ap-southeast-2` with Flyway schema validation (`ddl-auto=validate`).
+- **AWS Secrets Manager:** Stores RDS credentials and sensitive configuration values; injected into `.env.demo` on EC2 (never committed to Git).
+- **Amazon S3 (`ap-southeast-2`):** Private bucket (`APP_STORAGE_PROVIDER=s3`, `APP_STORAGE_REGION=ap-southeast-2`) storing uploaded contact CSVs under `campaigns/<campaignId>/`.
+- **Amazon SES (`ap-southeast-2`):** SMTP endpoint `email-smtp.ap-southeast-2.amazonaws.com:587` using `ap-southeast-2` SES SMTP credentials (`MAIL_USERNAME` = 20-char `AKIA...`, `MAIL_PASSWORD` = 44-char SES SMTP password) and a verified sender (`APP_EMAIL_FROM_ADDRESS`).
 
-For local development, leave `APP_STORAGE_PROVIDER` unset or set it to `local`; no AWS credentials or S3 bucket are required. The `docker-compose.demo.yml` deployment removes the local upload volume mount because production uploads use S3. To verify the configured bucket, upload a test CSV through the campaign import flow, verify it appears under `campaigns/<campaign-id>/` in the private bucket, and verify import history/report downloads still work in the application. Do not make the object public to test access.
+### Deploying Updates on EC2
+```bash
+cd /home/ec2-user/LEADFLOW-APPLICATION
+git checkout develop && git pull origin develop
+sudo DOCKER_CONFIG=/home/ec2-user/.docker docker compose --env-file .env.demo -f docker-compose.demo.yml up --build -d --force-recreate --wait
+```
 
-Use the AWS Free Tier/Cost and Usage screens to watch credits and service limits. SES sandbox sending is limited to verified recipients, 200 messages per day, and one message per second. Request SES production access only if the demo must email addresses that are not verified.
+---
 
-## 4. AWS Security Requirements
-- Use IAM roles (ECS Task Role / OIDC) instead of long-lived IAM access keys.
-- Never place RDS or S3 buckets on public access.
-- Restrict CORS to the deployed CloudFront/custom HTTPS frontend origin.
-- Never commit production `.env` files, JWT signing keys, DB passwords, or SMTP/SES credentials.
+## 2. Local Development Environment (Docker Compose)
+Run `docker compose up --build -d --wait` using `docker-compose.yml` to start:
+- `mysql` (MySQL 8.0, port `3306`)
+- `mailpit` (SMTP `1025`, Web UI `8025`)
+- `backend` (Spring Boot `local` profile, port `8080`)
+- `frontend` (React Vite dev server, port `5173`)
 
-## 5. Cost Governance Notice
-Before provisioning AWS resources in EPIC 10 (`LF-1006`+), estimate monthly costs (NAT Gateway vs VPC endpoints, Fargate vCPU/RAM, RDS single-AZ vs multi-AZ, ALB, CloudFront/S3/SES). Free-tier eligibility and exact billing depend on AWS account status, region, and current AWS pricing.
+---
+
+## 3. Security Rules
+- Never commit `.env`, `.env.demo`, JWT signing keys, RDS passwords, or SES SMTP credentials.
+- Keep the S3 bucket private with Block Public Access enabled.
+- In SES Sandbox mode, both `APP_EMAIL_FROM_ADDRESS` and test recipient addresses must be verified in `ap-southeast-2`, and the sender domain must not fail DMARC alignment (`p=reject`).

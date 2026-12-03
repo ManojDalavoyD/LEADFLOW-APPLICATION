@@ -1,6 +1,31 @@
 # LeadFlow — Database Schema (MySQL 8.x + Flyway)
 
-## 1. Database Rules
+## 1. Entity-Relationship Diagram (Core Tables)
+
+```mermaid
+erDiagram
+    users ||--o{ campaigns : creates
+    users ||--o{ campaigns : approves
+    products ||--o{ campaigns : categorizes
+    campaigns ||--o{ contact_imports : receives
+    campaigns ||--o{ campaign_recipients : targets
+    contacts ||--o{ campaign_recipients : enrolled_in
+    campaign_recipients ||--o{ email_messages : sends
+    campaigns ||--o{ leads : generates
+    contacts ||--o{ leads : linked_to
+    users ||--o{ leads : assigned_to
+    leads ||--o{ lead_activities : logs
+    leads ||--o{ quotes : receives
+    products ||--o{ quotes : prices
+    quotes ||--o{ underwriting_reviews : reviewed_by
+    users ||--o{ underwriting_reviews : decides
+    contacts ||--o| customers : converts_to
+    leads ||--o| conversions : completes
+    quotes ||--o| conversions : accepted_for
+    customers ||--o{ conversions : owns
+```
+
+## 2. Database Rules
 - Engine: **MySQL 8.x** (`InnoDB`, `utf8mb4_unicode_ci`).
 - Migrations managed exclusively by **Flyway** (`src/main/resources/db/migration`).
 - Hibernate runs with `spring.jpa.hibernate.ddl-auto=validate` (never `create-drop` in production).
