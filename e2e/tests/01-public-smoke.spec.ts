@@ -1,13 +1,18 @@
 import { expect, test } from '@playwright/test';
 
 test.describe('Public Smoke & Inquiry Workflows', () => {
-  test('Home page loads, shows Backend UP, Running Campaigns section, and Login route works', async ({
+  test('Home page loads, Backend health is UP, Running Campaigns section, and Login route works', async ({
     page,
+    request,
   }) => {
+    const healthRes = await request.get('/actuator/health');
+    expect(healthRes.ok()).toBeTruthy();
+
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: 'LeadFlow Insurance Platform' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: /Find cover that fits the life/i }),
+    ).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Running Insurance Campaigns' })).toBeVisible();
-    await expect(page.getByText('Backend status: UP')).toBeVisible();
 
     await page.getByRole('link', { name: 'Staff Login' }).click();
     await expect(page).toHaveURL(/\/login/);
