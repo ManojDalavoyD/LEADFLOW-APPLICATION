@@ -14,6 +14,8 @@ const apiBase = (process.env.API_BASE_URL || `${baseUrl}/api`).replace(/\/+$/, '
 const adminEmail = process.env.ADMIN_EMAIL || 'admin@leadflow.local';
 const adminPassword = process.env.ADMIN_PASSWORD || 'LeadFlow@123';
 const staffPassword = process.env.DEMO_STAFF_PASSWORD || 'LeadFlow@123';
+const seedCampaignCount = Math.max(1, Number(process.env.SEED_CAMPAIGNS || 6));
+const seedLeadsPerCampaign = Math.max(1, Number(process.env.SEED_LEADS_PER_CAMPAIGN || 5));
 
 async function api(path, { method = 'GET', token, body, isFormData = false } = {}) {
   const headers = {};
@@ -91,7 +93,7 @@ async function main() {
     role: 'UNDERWRITER',
   });
 
-  const demoCampaigns = [
+  const baseTemplates = [
     {
       name: 'Health Shield Family Protection 2026',
       productCode: 'HEALTH',
@@ -116,11 +118,43 @@ async function main() {
       endDate: '2026-12-31',
       description: 'High-cover pure term life protection for long-term family security.',
     },
+    {
+      name: 'Senior Care Health Advantage 2026',
+      productCode: 'HEALTH',
+      budget: 420000,
+      startDate: '2026-01-01',
+      endDate: '2026-12-31',
+      description: 'Dedicated critical illness and annual health checkup cover for seniors.',
+    },
+    {
+      name: 'EV & Fleet Motor Shield 2026',
+      productCode: 'MOTOR',
+      budget: 280000,
+      startDate: '2026-01-01',
+      endDate: '2026-12-31',
+      description: 'Battery, charger, and zero-depreciation coverage for electric vehicles.',
+    },
+    {
+      name: 'Young Earner Term Guard 2026',
+      productCode: 'LIFE',
+      budget: 310000,
+      startDate: '2026-01-01',
+      endDate: '2026-12-31',
+      description: 'Affordable pure term cover with accidental disability rider.',
+    },
   ];
 
-  const existing = await api('/campaigns?size=50', { token: cmToken });
+  const demoCampaigns = Array.from({ length: seedCampaignCount }, (_, idx) => {
+    const tpl = baseTemplates[idx % baseTemplates.length];
+    return idx < baseTemplates.length
+      ? tpl
+      : { ...tpl, name: `${tpl.name} #${idx + 1}` };
+  });
+
+  const existing = await api('/campaigns?size=100', { token: cmToken });
   const existingNames = new Set((existing.items || []).map((c) => c.name));
   const activeCampaigns = [...(existing.items || []).filter((c) => c.status === 'ACTIVE')];
+  const newlyCreatedCampaigns = [];
 
   for (const spec of demoCampaigns) {
     if (existingNames.has(spec.name)) continue;
@@ -129,11 +163,15 @@ async function main() {
     await api(`/campaigns/${created.id}/approve`, { method: 'POST', token: mmToken });
     const activated = await api(`/campaigns/${created.id}/activate`, { method: 'POST', token: mmToken });
     activeCampaigns.push(activated);
+    newlyCreatedCampaigns.push(activated);
 
     const csv = [
       'full_name,email,phone,age,state,postal_code',
-      `Aarav Mehta,aarav.${created.id}@example.com,+919810000${String(created.id).padStart(3, '0')},34,MH,400001`,
-      `Divya Nair,divya.${created.id}@example.com,+919820000${String(created.id).padStart(3, '0')},44,KA,560001`,
+      `Aarav Mehta,aarav.${created.id}@example.com,+9198100${String(created.id).padStart(5, '0')},34,MH,400001`,
+      `Divya Nair,divya.${created.id}@example.com,+9198200${String(created.id).padStart(5, '0')},44,KA,560001`,
+      `Riya Kapoor,riya.${created.id}@example.com,+9198300${String(created.id).padStart(5, '0')},29,DL,110001`,
+      `Duplicate Contact,aarav.${created.id}@example.com,+9198100${String(created.id).padStart(5, '0')},34,MH,400001`,
+      `Invalid Row,bad-email,+9198400${String(created.id).padStart(5, '0')},30,TN,600001`,
     ].join('\n');
     const form = new FormData();
     form.append('file', new Blob([csv], { type: 'text/csv' }), `demo-${created.campaignCode}.csv`);
@@ -141,43 +179,65 @@ async function main() {
     console.log(`Activated campaign & uploaded CSV: ${activated.campaignCode}`);
   }
 
-  for (const camp of activeCampaigns.slice(0, 3)) {
-    const suffix = String(Date.now()).slice(-6);
-    await api(`/public/campaigns/${encodeURIComponent(camp.campaignCode)}/inquire`, {
-      method: 'POST',
-      body: {
-        fullName: `Demo Prospect ${camp.productCode}`,
-        email: `prospect.${camp.productCode.toLowerCase()}.${suffix}@example.com`,
-        phone: `+9197${suffix}${String(camp.id % 100).padStart(2, '0')}`.slice(0, 13),
-        age: 38,
-        coverageAmount: 500000,
-        consentGiven: true,
-      },
-    });
+  const firstNames = ['Ananya', 'Vikram', 'Neha', 'Karthik', 'Pooja', 'Siddharth', 'Isha', 'Rohan'];
+  const lastNames = ['Sharma', 'Verma', 'Iyer', 'Patel', 'Reddy', 'Joshi', 'Kulkarni', 'Menon'];
+
+  const targetCampaigns = newlyCreatedCampaigns.length > 0 ? newlyCreatedCampaigns : activeCampaigns.slice(0, seedCampaignCount);
+  for (const camp of targetCampaigns) {
+    for (let i = 0; i < seedLeadsPerCampaign; i++) {
+      const uid = `${camp.id}${i}${String(Date.now()).slice(-4)}`;
+      const fullName = `${firstNames[(camp.id + i) % firstNames.length]} ${lastNames[(camp.id + i * 2) % lastNames.length]}`;
+      await api(`/public/campaigns/${encodeURIComponent(camp.campaignCode)}/inquire`, {
+        method: 'POST',
+        body: {
+          fullName,
+          email: `lead.${camp.productCode.toLowerCase()}.${uid}@example.com`,
+          phone: `+919${String(uid).padStart(9, '0').slice(-9)}`,
+          age: 26 + ((camp.id + i * 5) % 30),
+          coverageAmount: 250000 + i * 125000,
+          consentGiven: true,
+        },
+      });
+    }
   }
 
-  // Generate at least one quote and conversion for Agent 1 if leads exist
-  const agentLeads = await api('/leads?size=10', { token: agent1Token });
-  for (const lead of (agentLeads.items || []).slice(0, 2)) {
-    if (lead.status === 'NEW' || lead.status === 'CONTACTED') {
+  // Generate quotes, underwriting decisions (both APPROVED & REJECTED), and conversions across agents
+  const agent2Token = await login('agent2@leadflow.local', staffPassword);
+  for (const [idx, token] of [agent1Token, agent2Token].entries()) {
+    const agentLeads = await api('/leads?size=20', { token });
+    let converted = 0;
+    let rejected = 0;
+    for (const lead of agentLeads.items || []) {
+      if (lead.status !== 'NEW' && lead.status !== 'CONTACTED') continue;
       const quote = await api(`/leads/${lead.id}/quotes`, {
         method: 'POST',
-        token: agent1Token,
-        body: { coverageAmount: 500000, customerAge: lead.contactAge || 38 },
+        token,
+        body: { coverageAmount: 550000, customerAge: lead.contactAge || 42 },
       });
       if (quote.status === 'PENDING_UNDERWRITING') {
+        if (rejected < 1 && idx === 1) {
+          await api(`/quotes/${quote.id}/underwriting-decision`, {
+            method: 'POST',
+            token: uwToken,
+            body: { decision: 'REJECTED', reason: 'Demo risk review: coverage exceeds age band limit.' },
+          });
+          rejected++;
+          continue;
+        }
         await api(`/quotes/${quote.id}/underwriting-decision`, {
           method: 'POST',
           token: uwToken,
           body: { decision: 'APPROVED', reason: 'Demo underwriting approval' },
         });
       }
-      await api(`/leads/${lead.id}/convert`, {
-        method: 'POST',
-        token: agent1Token,
-        body: { quoteId: quote.id },
-      });
-      break;
+      if (converted < 3) {
+        await api(`/leads/${lead.id}/convert`, {
+          method: 'POST',
+          token,
+          body: { quoteId: quote.id },
+        });
+        converted++;
+      }
     }
   }
 

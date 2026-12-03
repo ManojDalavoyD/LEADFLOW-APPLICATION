@@ -1,0 +1,6 @@
+full_name,email,phone,age,state,postal_code
+Aarav Sharma,aarav.manual.test01@example.com,+919811110001,31,MH,400001
+Meera Nair,meera.manual.test02@example.com,+919811110002,29,KA,560001
+Aarav Duplicate,aarav.manual.test01@example.com,+919811110001,31,MH,400001
+Invalid Email User,not-an-email,+919811110003,35,DL,110001
+Underage User,underage.test04@example.com,+919811110004,12,TN,600001
