@@ -183,21 +183,32 @@ async function main() {
   const lastNames = ['Sharma', 'Verma', 'Iyer', 'Patel', 'Reddy', 'Joshi', 'Kulkarni', 'Menon'];
 
   const targetCampaigns = newlyCreatedCampaigns.length > 0 ? newlyCreatedCampaigns : activeCampaigns.slice(0, seedCampaignCount);
+  let rateLimited = false;
   for (const camp of targetCampaigns) {
+    if (rateLimited) break;
     for (let i = 0; i < seedLeadsPerCampaign; i++) {
       const uid = `${camp.id}${i}${String(Date.now()).slice(-4)}`;
       const fullName = `${firstNames[(camp.id + i) % firstNames.length]} ${lastNames[(camp.id + i * 2) % lastNames.length]}`;
-      await api(`/public/campaigns/${encodeURIComponent(camp.campaignCode)}/inquire`, {
-        method: 'POST',
-        body: {
-          fullName,
-          email: `lead.${camp.productCode.toLowerCase()}.${uid}@example.com`,
-          phone: `+919${String(uid).padStart(9, '0').slice(-9)}`,
-          age: 26 + ((camp.id + i * 5) % 30),
-          coverageAmount: 250000 + i * 125000,
-          consentGiven: true,
-        },
-      });
+      try {
+        await api(`/public/campaigns/${encodeURIComponent(camp.campaignCode)}/inquire`, {
+          method: 'POST',
+          body: {
+            fullName,
+            email: `lead.${camp.productCode.toLowerCase()}.${uid}@example.com`,
+            phone: `+919${String(uid).padStart(9, '0').slice(-9)}`,
+            age: 26 + ((camp.id + i * 5) % 30),
+            coverageAmount: 250000 + i * 125000,
+            consentGiven: true,
+          },
+        });
+      } catch (err) {
+        if (String(err.message).includes('(429)')) {
+          console.log('Public inquiry rate limit reached; continuing with quotes and conversions...');
+          rateLimited = true;
+          break;
+        }
+        throw err;
+      }
     }
   }
 
