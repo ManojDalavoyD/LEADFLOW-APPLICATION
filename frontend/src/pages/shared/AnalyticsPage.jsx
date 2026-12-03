@@ -71,6 +71,52 @@ function HorizontalBars({ points, emptyMessage = 'No records match these filters
   );
 }
 
+function StatusDonut({ points }) {
+  const rows = points.filter((point) => point.value > 0);
+  const total = rows.reduce((sum, point) => sum + point.value, 0);
+  const colors = ['#244a73', '#2b8068', '#d49a32', '#8b6bb3', '#d56c55', '#6b879d'];
+  if (!total) return <p className="lf-analytics-empty">No status records in this date range.</p>;
+
+  let offset = 0;
+  const circumference = 2 * Math.PI * 42;
+  return (
+    <div className="lf-analytics-donut-layout">
+      <div className="lf-analytics-donut-wrap">
+        <svg viewBox="0 0 100 100" role="img" aria-label={`Status distribution across ${total} records`}>
+          <circle cx="50" cy="50" r="42" className="lf-analytics-donut-track" />
+          {rows.map((point, index) => {
+            const fraction = point.value / total;
+            const segmentOffset = offset;
+            offset += fraction * circumference;
+            return (
+              <circle
+                key={point.label}
+                cx="50" cy="50" r="42"
+                className="lf-analytics-donut-segment"
+                stroke={colors[index % colors.length]}
+                strokeDasharray={`${fraction * circumference} ${circumference}`}
+                strokeDashoffset={-segmentOffset}
+              >
+                <title>{`${point.label}: ${point.value} (${Math.round(fraction * 100)}%)`}</title>
+              </circle>
+            );
+          })}
+        </svg>
+        <div className="lf-analytics-donut-total"><strong>{total.toLocaleString()}</strong><span>records</span></div>
+      </div>
+      <ul className="lf-analytics-donut-legend">
+        {rows.map((point, index) => (
+          <li key={point.label}>
+            <i style={{ backgroundColor: colors[index % colors.length] }} />
+            <span>{point.label}</span><strong>{point.value.toLocaleString()}</strong>
+            <small>{Math.round((point.value / total) * 100)}%</small>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function TimelineChart({ points, primaryLabel, secondaryLabel }) {
   if (!points.length) return <p className="lf-analytics-empty">No activity in this date range.</p>;
 
@@ -268,7 +314,7 @@ export default function AnalyticsPage({ role }) {
               <div className="lf-analytics-panel-heading">
                 <div><h3>Status distribution</h3><p>Current status of records in the selected cohort.</p></div>
               </div>
-              <HorizontalBars points={data.statusDistribution} />
+              <StatusDonut points={data.statusDistribution} />
             </section>
             <section className="lf-card lf-analytics-panel lf-analytics-panel-wide">
               <div className="lf-analytics-panel-heading">

@@ -1,0 +1,17 @@
+{
+  "name": "leadflow-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "description": "End-to-end Playwright test suite and demo seeder for LeadFlow",
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "test:ui": "playwright test --ui",
+    "report": "playwright show-report",
+    "seed:demo": "node scripts/seed-demo-data.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.52.0",
+    "@types/node": "^22.15.0"
+  }
+}
