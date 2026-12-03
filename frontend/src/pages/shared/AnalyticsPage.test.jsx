@@ -25,7 +25,8 @@ describe('AnalyticsPage', () => {
     expect(await screen.findByRole('heading', { name: 'Sales performance' })).toBeInTheDocument();
     expect(screen.getByText('Your assigned leads and resulting outcomes.')).toBeInTheDocument();
     expect(screen.getByText('Lead Conversion Rate')).toBeInTheDocument();
-    expect(screen.getAllByText('No records match these filters.')).toHaveLength(2);
+    expect(screen.getByText('No records match these filters.')).toBeInTheDocument();
+    expect(screen.getByText('No status records in this date range.')).toBeInTheDocument();
     expect(screen.getByText('No activity in this date range.')).toBeInTheDocument();
     expect(fetchRoleAnalyticsApi).toHaveBeenCalledWith('SALES_AGENT', expect.objectContaining({
       campaignId: '', productCode: '', assignedAgentId: '',

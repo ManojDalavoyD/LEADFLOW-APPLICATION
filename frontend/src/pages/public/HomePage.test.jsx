@@ -3,12 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import HomePage from './HomePage';
-import * as healthApi from '../../api/healthApi';
 import * as publicCampaignApi from '../../api/publicCampaignApi';
-
-vi.mock('../../api/healthApi', () => ({
-  fetchBackendHealth: vi.fn(),
-}));
 
 vi.mock('../../api/publicCampaignApi', () => ({
   fetchPublicActiveCampaignsApi: vi.fn(),
@@ -21,42 +16,21 @@ describe('HomePage', () => {
     publicCampaignApi.fetchPublicActiveCampaignsApi.mockResolvedValue([]);
   });
 
-  it('renders LeadFlow product overview and UP health status', async () => {
-    healthApi.fetchBackendHealth.mockResolvedValueOnce({ status: 'UP' });
-
+  it('renders the public campaign landing page', async () => {
     render(
       <MemoryRouter>
         <HomePage />
       </MemoryRouter>
     );
 
-    expect(screen.getByText('LeadFlow Insurance Platform')).toBeInTheDocument();
-    expect(screen.getByText('Health Insurance')).toBeInTheDocument();
-    expect(screen.getByText('Motor Insurance')).toBeInTheDocument();
-    expect(screen.getByText('Life Insurance')).toBeInTheDocument();
-
-    await waitFor(() => {
-      expect(screen.getByText('Backend status: UP')).toBeInTheDocument();
-    });
-  });
-
-  it('shows safe error alert when backend health check fails', async () => {
-    healthApi.fetchBackendHealth.mockRejectedValueOnce(new Error('Network Error'));
-
-    render(
-      <MemoryRouter>
-        <HomePage />
-      </MemoryRouter>
-    );
-
-    await waitFor(() => {
-      expect(screen.getByText('Network Error')).toBeInTheDocument();
-    });
+    expect(screen.getByRole('heading', { name: /Find cover that fits the life you’re building/i })).toBeInTheDocument();
+    expect(screen.getByText('Explore current offers')).toBeInTheDocument();
+    expect(screen.getByText('From offer to conversation in three steps')).toBeInTheDocument();
+    expect(screen.queryByText(/Backend Connectivity Check/i)).not.toBeInTheDocument();
   });
 
   it('renders running campaigns as cards and submits customer inquiry', async () => {
     const user = userEvent.setup();
-    healthApi.fetchBackendHealth.mockResolvedValueOnce({ status: 'UP' });
     publicCampaignApi.fetchPublicActiveCampaignsApi.mockResolvedValueOnce([
       {
         campaignCode: 'LF-HLT-2026-999',

@@ -1,15 +1,15 @@
 :root {
-  --bg-ivory: #F7F4EC;
-  --brand-navy: #244A73;
-  --brand-navy-dark: #1B3858;
-  --accent-light-blue: #DCEAF5;
+  --bg-ivory: #F3F6F8;
+  --brand-navy: #203F63;
+  --brand-navy-dark: #17324F;
+  --accent-light-blue: #E3EDF5;
   --accent-teal: #2B8068;
-  --surface-card: #FFFEFA;
+  --surface-card: #FFFFFF;
 
   --text-primary: #18293D;
   --text-muted: #526377;
   --text-on-navy: #F7F9FC;
-  --border-subtle: #D5DADF;
+  --border-subtle: #DCE3E9;
 
   --status-success-bg: #E6F4EA;
   --status-success-fg: #1E6B3A;
@@ -23,8 +23,8 @@
   --status-neutral-fg: #3B495A;
 
   --radius-sm: 6px;
-  --radius-md: 10px;
-  --shadow-card: 0 2px 8px rgba(24, 41, 61, 0.06);
+  --radius-md: 12px;
+  --shadow-card: 0 5px 18px rgba(24, 41, 61, 0.055);
   --font-sans: 'Inter', 'Segoe UI', Roboto, system-ui, -apple-system, sans-serif;
 }
 
@@ -165,12 +165,12 @@ a:hover {
 }
 
 .lf-sidebar {
-  width: 248px;
-  background-color: var(--brand-navy);
+  width: 256px;
+  background: linear-gradient(180deg, #203f63 0%, #172f4b 100%);
   color: var(--text-on-navy);
   display: flex;
   flex-direction: column;
-  padding: 1.25rem 0.9rem;
+  padding: 1.4rem 0.95rem;
   flex-shrink: 0;
 }
 
@@ -197,15 +197,17 @@ a:hover {
 .lf-nav-list {
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: 0.4rem;
 }
 
 .lf-nav-link {
   display: block;
-  padding: 0.6rem 0.75rem;
+  padding: 0.68rem 0.8rem;
   border-radius: var(--radius-sm);
   color: var(--text-on-navy);
-  font-weight: 500;
+  font-weight: 550;
+  font-size: 0.92rem;
+  transition: background-color 0.15s ease, color 0.15s ease;
   text-decoration: none;
 }
 
@@ -218,6 +220,7 @@ a:hover {
   background-color: var(--accent-light-blue);
   color: var(--brand-navy);
   font-weight: 700;
+  box-shadow: inset 3px 0 0 var(--accent-teal);
 }
 
 .lf-main-column {
@@ -228,9 +231,11 @@ a:hover {
 }
 
 .lf-header {
-  background-color: var(--surface-card);
+  background-color: rgba(255, 255, 255, 0.94);
   border-bottom: 1px solid var(--border-subtle);
-  padding: 0.9rem 1.5rem;
+  padding: 0.85rem 1.7rem;
+  min-height: 68px;
+  box-shadow: 0 2px 8px rgba(24, 41, 61, 0.025);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -238,8 +243,8 @@ a:hover {
 }
 
 .lf-content {
-  padding: 1.5rem;
-  max-width: 1240px;
+  padding: 1.75rem;
+  max-width: 1440px;
   width: 100%;
   margin: 0 auto;
 }
@@ -295,7 +300,12 @@ a:hover {
 
   .lf-sidebar {
     width: 100%;
+    padding: 0.8rem 1rem;
   }
+  .lf-sidebar-brand { padding-bottom: 0.75rem; margin-bottom: 0.7rem; }
+  .lf-nav-list { flex-direction: row; flex-wrap: wrap; }
+  .lf-nav-link { padding: 0.5rem 0.65rem; }
+  .lf-content { padding: 1rem; }
 }
 
 .lf-form {

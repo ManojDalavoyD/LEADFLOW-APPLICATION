@@ -2,8 +2,6 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
-import { fetchBackendHealth } from '../../api/healthApi';
-import { API_BASE_URL } from '../../api/httpClient';
 import {
   fetchPublicActiveCampaignsApi,
   submitPublicCampaignInquiryApi,
@@ -13,6 +11,7 @@ import LoadingSpinner from '../../components/LoadingSpinner';
 import StatusBadge from '../../components/StatusBadge';
 import { PRODUCT_BADGE_VARIANTS } from '../../types/constants';
 import { getErrorMessage } from '../../utils/errorFormatter';
+import './HomePage.css';
 
 const inquirySchema = z.object({
   fullName: z.string().trim().min(1, 'Full name is required').max(150),
@@ -35,10 +34,6 @@ const inquirySchema = z.object({
 });
 
 export default function HomePage() {
-  const [status, setStatus] = useState('loading');
-  const [healthData, setHealthData] = useState(null);
-  const [errorMessage, setErrorMessage] = useState('');
-
   const [campaigns, setCampaigns] = useState([]);
   const [campaignsLoading, setCampaignsLoading] = useState(true);
   const [campaignsError, setCampaignsError] = useState('');
@@ -63,20 +58,6 @@ export default function HomePage() {
     },
   });
 
-  const checkHealth = async () => {
-    setStatus('loading');
-    setErrorMessage('');
-    try {
-      const data = await fetchBackendHealth();
-      setHealthData(data);
-      setStatus(data?.status === 'UP' ? 'up' : 'degraded');
-    } catch (err) {
-      setHealthData(null);
-      setStatus('error');
-      setErrorMessage(getErrorMessage(err, 'Unable to reach backend health endpoint.'));
-    }
-  };
-
   const loadActiveCampaigns = async () => {
     setCampaignsLoading(true);
     setCampaignsError('');
@@ -92,7 +73,6 @@ export default function HomePage() {
   };
 
   useEffect(() => {
-    checkHealth();
     loadActiveCampaigns();
   }, []);
 
@@ -133,31 +113,23 @@ export default function HomePage() {
   };
 
   return (
-    <div className="lf-grid" style={{ gap: '1.5rem' }}>
-      <section className="lf-card">
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: '1rem',
-          }}
-        >
-          <div>
-            <h1 style={{ margin: '0 0 0.4rem', color: 'var(--brand-navy)' }}>
-              LeadFlow Insurance Platform
-            </h1>
-            <p style={{ margin: 0, color: 'var(--text-muted)' }}>
-              Explore active insurance campaigns, request a personalized quote, and connect with a
-              dedicated LeadFlow advisor.
-            </p>
-          </div>
-          <StatusBadge variant="info">LeadFlow is ready</StatusBadge>
+    <div className="lf-home-page">
+      <section className="lf-home-hero">
+        <div className="lf-home-hero-copy">
+          <span className="lf-home-eyebrow">Insurance made more personal</span>
+          <h1>Find cover that fits the life you’re building.</h1>
+          <p>Explore current LeadFlow offers, compare the details, and ask an advisor to help you choose the right next step.</p>
+          <a className="lf-btn lf-btn-primary" href="#campaigns">Explore active offers <span aria-hidden="true">↓</span></a>
+          <div className="lf-home-hero-points"><span>✓ Clear offer details</span><span>✓ Advisor follow-up</span><span>✓ No obligation inquiry</span></div>
+        </div>
+        <div className="lf-home-hero-art" aria-hidden="true">
+          <div className="lf-home-orbit lf-home-orbit-one" /><div className="lf-home-orbit lf-home-orbit-two" />
+          <div className="lf-home-shield">＋</div>
+          <div className="lf-home-art-label"><strong>Protection,</strong><span>with a clearer path forward.</span></div>
         </div>
       </section>
 
-      <section className="lf-card" aria-label="Running Insurance Campaigns">
+      <section className="lf-home-campaign-section" id="campaigns" aria-label="Running Insurance Campaigns">
         <div
           style={{
             display: 'flex',
@@ -169,11 +141,10 @@ export default function HomePage() {
           }}
         >
           <div>
-            <h2 style={{ margin: 0, color: 'var(--brand-navy)', fontSize: '1.15rem' }}>
-              Running Insurance Campaigns
-            </h2>
-            <p style={{ margin: '0.25rem 0 0', color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-              Select any active offer below to request a personalized quote.
+            <span className="lf-home-eyebrow">Explore current offers</span>
+            <h2 className="lf-home-section-title">Campaigns tailored for what matters</h2>
+            <p className="lf-home-section-copy">
+              Browse available insurance campaigns and request a personal follow-up when one feels right.
             </p>
           </div>
           <button
@@ -201,24 +172,11 @@ export default function HomePage() {
             {campaigns.map((camp) => (
               <article
                 key={camp.campaignCode}
-                className="lf-card"
-                style={{
-                  backgroundColor: 'var(--bg-ivory)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                  gap: '0.85rem',
-                }}
+              className="lf-home-campaign-card"
               >
                 <div>
                   <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: '0.5rem',
-                      marginBottom: '0.5rem',
-                    }}
+                    className="lf-home-campaign-meta"
                   >
                     <StatusBadge variant={PRODUCT_BADGE_VARIANTS[camp.productCode] || 'neutral'}>
                       {camp.productName || camp.productCode}
@@ -227,13 +185,13 @@ export default function HomePage() {
                       {camp.campaignCode}
                     </span>
                   </div>
-                  <h3 style={{ margin: '0 0 0.4rem', color: 'var(--brand-navy)', fontSize: '1.05rem' }}>
+                  <h3 className="lf-home-campaign-title">
                     {camp.name}
                   </h3>
-                  <p style={{ margin: '0 0 0.5rem', color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+                  <p className="lf-home-campaign-description">
                     {camp.description || 'Personalized coverage options tailored to your needs.'}
                   </p>
-                  <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                  <div className="lf-home-campaign-dates">
                     Valid: {camp.startDate} to {camp.endDate}
                   </div>
                 </div>
@@ -250,71 +208,17 @@ export default function HomePage() {
         )}
       </section>
 
-      <section className="lf-grid lf-grid-3">
+      <section className="lf-home-how">
+        <div className="lf-home-how-heading"><span className="lf-home-eyebrow">A simpler way to start</span><h2 className="lf-home-section-title">From offer to conversation in three steps</h2></div>
         <article className="lf-card">
-          <h2 style={{ marginTop: 0, color: 'var(--brand-navy)', fontSize: '1.05rem' }}>
-            Health Insurance
-          </h2>
-          <p style={{ marginBottom: 0, color: 'var(--text-muted)' }}>
-            Annual sum insured plans with transparent campaign and quote tracking.
-          </p>
+          <span className="lf-home-step">01</span><h3>Explore</h3><p>Review active offers across health, motor, and life cover.</p>
         </article>
         <article className="lf-card">
-          <h2 style={{ marginTop: 0, color: 'var(--brand-navy)', fontSize: '1.05rem' }}>
-            Motor Insurance
-          </h2>
-          <p style={{ marginBottom: 0, color: 'var(--text-muted)' }}>
-            Insured Declared Value (IDV) coverage options and rapid agent follow-ups.
-          </p>
+          <span className="lf-home-step">02</span><h3>Share what you need</h3><p>Send a short inquiry for the campaign you’re considering.</p>
         </article>
         <article className="lf-card">
-          <h2 style={{ marginTop: 0, color: 'var(--brand-navy)', fontSize: '1.05rem' }}>
-            Life Insurance
-          </h2>
-          <p style={{ marginBottom: 0, color: 'var(--text-muted)' }}>
-            Sum assured protection reviewed through structured underwriting rules.
-          </p>
+          <span className="lf-home-step">03</span><h3>Talk it through</h3><p>A LeadFlow advisor can help explain options and next steps.</p>
         </article>
-      </section>
-
-      <section className="lf-card">
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: '0.75rem',
-            marginBottom: '0.75rem',
-          }}
-        >
-          <h2 style={{ margin: 0, fontSize: '1.05rem', color: 'var(--brand-navy)' }}>
-            Backend Connectivity Check
-          </h2>
-          <button
-            type="button"
-            className="lf-btn lf-btn-primary"
-            onClick={checkHealth}
-            disabled={status === 'loading'}
-          >
-            Refresh Health
-          </button>
-        </div>
-        <p style={{ marginTop: 0, fontSize: '0.88rem', color: 'var(--text-muted)' }}>
-          Backend health: <code>{API_BASE_URL || 'same origin'}/actuator/health</code>
-        </p>
-
-        {status === 'loading' && <LoadingSpinner label="Checking backend health..." />}
-        {status === 'up' && (
-          <AlertBanner variant="success" message={`Backend status: ${healthData?.status || 'UP'}`} />
-        )}
-        {status === 'degraded' && (
-          <AlertBanner
-            variant="warning"
-            message={`Backend status: ${healthData?.status || 'DEGRADED'}`}
-          />
-        )}
-        {status === 'error' && <AlertBanner variant="error" message={errorMessage} />}
       </section>
 
       {selectedCampaign && (
